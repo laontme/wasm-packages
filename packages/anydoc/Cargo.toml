@@ -1,0 +1,24 @@
+[package]
+name = "emmux-anydoc"
+version = "0.2.4"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+
+[[bin]]
+name = "anydoc"
+path = "src/main.rs"
+
+[dependencies]
+anydoc = { git = "https://github.com/firecrawl/anydoc", rev = "ab0e4c434f687b937584a2c62f0273a97ef89202" }
+# Keep the PDF engine at the version tested in upstream's pinned lockfile.
+pdf-inspector = "=1.14.2"
+waki = "=0.5.1"
+serde_json = "1"
+wit-bindgen = "=0.34.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = "symbols"
+panic = "abort"

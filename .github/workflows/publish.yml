@@ -6,7 +6,7 @@ on:
         description: Package to publish
         type: choice
         default: jq
-        options: [jq, ripgrep, coreutils, python, findutils, grep, sed]
+        options: [jq, ripgrep, coreutils, python, findutils, grep, sed, goawk, bc, anydoc]
 permissions:
   contents: read
   packages: write

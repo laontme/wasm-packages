@@ -24,6 +24,9 @@
           rustPlatform = pkgs.makeRustPlatform { cargo = toolchain; rustc = toolchain; };
           coreutilsToolchain = rustPkgs.rust-bin.stable."1.88.0".minimal.override { targets = [ "wasm32-wasip1" ]; };
           coreutilsRust = pkgs.makeRustPlatform { cargo = coreutilsToolchain; rustc = coreutilsToolchain; };
+          anydocToolchain = rustPkgs.rust-bin.stable."1.97.1".minimal.override { targets = [ "wasm32-wasip2" ]; };
+          anydocRust = pkgs.makeRustPlatform { cargo = anydocToolchain; rustc = anydocToolchain; };
+          anydoc = stripWasm (import ./packages/anydoc.nix { inherit pkgs; rustPlatform = anydocRust; });
           stripWasm = package: import ./lib/strip-wasm.nix { inherit pkgs package; };
           coreutils = stripWasm (import ./packages/coreutils.nix { inherit pkgs; rustPlatform = coreutilsRust; });
           ripgrep = stripWasm (import ./packages/ripgrep.nix { inherit pkgs rustPlatform; target = "wasm32-wasip1"; });
@@ -31,10 +34,15 @@
           findutils = stripWasm (import ./packages/findutils.nix { inherit pkgs cross; rustPlatform = coreutilsRust; });
           grep = stripWasm (import ./packages/grep.nix { inherit pkgs cross; rustPlatform = coreutilsRust; });
           sed = stripWasm (import ./packages/sed.nix { inherit pkgs cross; rustPlatform = coreutilsRust; });
+          goawk = stripWasm (import ./packages/goawk.nix { inherit pkgs; upstream = pkgs.goawk; });
+          bc = stripWasm (cross.callPackage ./packages/bc.nix { upstream = pkgs.bc; });
           jq = stripWasm (cross.callPackage ./packages/jq.nix { upstream = pkgs.jq; });
         in {
-          inherit jq ripgrep coreutils python findutils grep sed;
+          inherit jq ripgrep coreutils python findutils grep sed goawk bc anydoc;
           default = jq;
+          anydoc-oci = import ./lib/oci.nix { inherit pkgs; package = anydoc; name = "anydoc"; wasi = "wasip2"; entrypoint = "/bin/anydoc.wasm"; };
+          goawk-oci = import ./lib/oci.nix { inherit pkgs; package = goawk; name = "goawk"; commands = [ "goawk" "awk" ]; entrypoint = "/bin/goawk.wasm"; };
+          bc-oci = import ./lib/oci.nix { inherit pkgs; package = bc; name = "bc"; entrypoint = "/bin/bc.wasm"; };
           findutils-oci = import ./lib/oci.nix { inherit pkgs; package = findutils; name = "findutils"; entrypoint = "/bin/findutils.wasm"; commands = [ "findutils" "find" "locate" "updatedb" ]; };
           grep-oci = import ./lib/oci.nix { inherit pkgs; package = grep; name = "grep"; entrypoint = "/bin/grep.wasm"; };
           sed-oci = import ./lib/oci.nix { inherit pkgs; package = sed; name = "sed"; entrypoint = "/bin/sed.wasm"; };
@@ -60,6 +68,24 @@
           pkgs = import nixpkgs { inherit system; };
           packages = self.packages.${system};
         in {
+          anydoc = pkgs.runCommand "anydoc-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.wasm-tools pkgs.python3 ]; } ''
+            python ${./tests/anydoc.py} ${packages.anydoc}/bin/anydoc.wasm
+            wasm-tools component wit ${packages.anydoc}/bin/anydoc.wasm | sed -n 's/^  import \(.*\);$/\1/p' > imports.txt
+            python ${./tests/oci.py} ${packages.anydoc-oci} ${packages.anydoc}/bin/anydoc.wasm wasip2 imports.txt anydoc
+            touch $out
+          '';
+          goawk = pkgs.runCommand "goawk-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''
+            export HOME="$TMPDIR"
+            python ${./tests/awk-bc.py} goawk ${packages.goawk}/bin/goawk.wasm
+            python ${./tests/oci.py} ${packages.goawk-oci} ${packages.goawk}/bin/goawk.wasm wasip1 - goawk,awk
+            touch $out
+          '';
+          bc = pkgs.runCommand "bc-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''
+            export HOME="$TMPDIR"
+            python ${./tests/awk-bc.py} bc ${packages.bc}/bin/bc.wasm
+            python ${./tests/oci.py} ${packages.bc-oci} ${packages.bc}/bin/bc.wasm wasip1 - bc
+            touch $out
+          '';
           findutils = pkgs.runCommand "findutils-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''
             export HOME="$TMPDIR"
             python ${./tests/text-tools.py} findutils ${packages.findutils}/bin/findutils.wasm

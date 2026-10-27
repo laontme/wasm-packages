@@ -14,6 +14,9 @@ as CNCF Wasm OCI artifacts to GHCR.
 | uutils findutils | 0.11.0-pre.eef2c971 | Preview 1 | `findutils`, `find`, `locate`, `updatedb` | `ghcr.io/laontme/wasm-packages/findutils:0.11.0-pre.eef2c971` |
 | uutils grep | 0.2.0-pre.89fa10cb | Preview 1 | `grep` | `ghcr.io/laontme/wasm-packages/grep:0.2.0-pre.89fa10cb` |
 | uutils sed | 0.3.0-pre.e6829c3d | Preview 1 | `sed` | `ghcr.io/laontme/wasm-packages/sed:0.3.0-pre.e6829c3d` |
+| GoAWK | 1.32.0 | Preview 1 | `goawk`, `awk` | `ghcr.io/laontme/wasm-packages/goawk:1.32.0` |
+| GNU bc | 1.08.2 | Preview 1 | `bc` | `ghcr.io/laontme/wasm-packages/bc:1.08.2` |
+| Anydoc | 0.2.4 | Preview 2 | `anydoc` | Local build; not yet published |
 
 Each package has a software-version tag and `latest`. Neither includes a WASI
 suffix. Build for the **lowest WASI version that supports the required tool
@@ -92,7 +95,7 @@ plus OCI content and command metadata.
 Pushes, pull requests and manual builds check packages and upload their binaries,
 licenses, command inventories and OCI layouts. After all checks pass, pushes to `main` automatically
 publish the exact checked layouts under version tags and update `latest`.
-The separate manual publish workflow accepts `jq`, `ripgrep`, `coreutils`, `python`, `findutils`, `grep` or `sed`. Local builds never
+The separate manual publish workflow accepts `jq`, `ripgrep`, `coreutils`, `python`, `findutils`, `grep`, `sed`, `goawk`, `bc` or `anydoc`. Local builds never
 publish. GHCR package visibility is managed separately in GitHub.
 
 ## uutils coreutils
@@ -182,3 +185,71 @@ Checks cover grep regex modes, recursion, stdin and exit codes; sed ranges,
 backreferences, hold space, script files and in-place editing; find filters,
 regex, depth, null output and deletion; updatedb/locate round trips; and OCI
 metadata and stripping for all three packages.
+
+## AWK and bc
+
+GoAWK 1.32.0 provides POSIX-style AWK, with the command annotation `goawk,awk`.
+It is compiled with Go for `wasip1/wasm`, with cgo disabled. Ordinary field and
+record processing, regexes, associative arrays, user functions, stdin, scripts
+and granted file I/O are supported. It is not GNU gawk and does not promise
+GNU-specific extensions. `system()` and command pipes cannot spawn processes
+on standard P1; failures are reported by Go's unsupported process implementation.
+
+GNU bc 1.08.2 provides arbitrary-precision arithmetic, functions, arrays,
+base conversion and the embedded `-l` math library. Readline is disabled;
+stdin and script files work without an interactive terminal. Only bc is built;
+dc is not included. wasi-libc's minimal signal emulation is linked, but native
+signal delivery and terminal editing are unavailable on standard P1.
+
+Both use the upstream versions pinned in Nixpkgs. GoAWK avoids the C
+setjmp/longjmp dependency in One True Awk; GNU bc avoids that dependency in
+Gavin Howard's bc. Current WASI C setjmp/longjmp requires WebAssembly exception
+handling, so those alternatives would need further work for wazero compatibility.
+
+```sh
+nix build .#goawk -o result-goawk
+nix build .#bc -o result-bc
+nix develop
+printf 'a 3\nb 5\n' | wasmtime result-goawk/bin/goawk.wasm '{sum += $2} END {print sum}'
+printf 'scale=20; 1/7\n' | wasmtime result-bc/bin/bc.wasm -q
+```
+
+Checks cover AWK aggregation, field separators, regexes, arrays, functions,
+exit/END behavior and file I/O; bc precision, recursion, arrays, bases, math
+library and scripts; plus OCI command metadata, debug stripping and size limits.
+
+## Anydoc
+
+Anydoc 0.2.4 is a standard P2 command with `wasi:http` client imports. Office,
+CSV, RTF, EPUB and text-PDF conversion runs locally. Scanned PDFs report that
+OCR is required. `--ocr hosted` first tries local conversion and only uploads a
+PDF when parsing returns `NeedsOcr`; the embedding host must separately grant
+network access. `--api-url` selects another Parse deployment without granting
+access. No API keys are accepted in argv or inherited from environment variables.
+Keyless Firecrawl OCR works with a network grant; authenticated deployments can
+use their embedding host's credential transport.
+
+```sh
+nix build .#anydoc -o result-anydoc
+nix build .#anydoc-oci -o result-anydoc-oci
+nix build .#checks.aarch64-darwin.anydoc
+wasmtime run -S http -S inherit-network=n -S cwd=/work --dir .::/work result-anydoc/bin/anydoc.wasm report.docx
+```
+
+The package pins Rust 1.97.1 and the upstream source commit in `Cargo.toml`, plus
+all dependencies in `Cargo.lock`. Its PDF engine is held at upstream's tested
+version. A build-time patch preserves all 4,495 lopdf glyph names in a sorted
+lookup table instead of a giant match which exceeds Wago ARM64's branch range.
+The pinned typed-path dependency requires `RUSTC_BOOTSTRAP=typed_path`, limited
+to that crate's WASI filesystem extension gate. Standard WASI `initial-cwd` is
+used explicitly for relative input/output paths. The package contains `anydoc(1)`
+and license notices. Local builds do not publish to GHCR.
+
+Emmux's optional network grants are documented in
+`emmux/wiki/wasm/standard-http-networking.md` in the umbrella workspace.
+To exercise the actual Emmux runner with a local OCR fixture service:
+
+```sh
+cd ../emmux
+EMMUX_ANYDOC_WASM="$(pwd)/../wasm-packages/result-anydoc/bin/anydoc.wasm" go test ./pkg/wasmshell -run TestAnydocP2LocalAndOptionalOCR -v
+```

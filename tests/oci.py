@@ -35,7 +35,9 @@ assert (config["os"], config["architecture"]) == (wasi, "wasm")
 if wasi == "wasip2":
     expected_imports = pathlib.Path(sys.argv[4]).read_text().splitlines()
     assert config["component"]["imports"] == expected_imports
-    assert config["component"]["exports"] == ["wasi:cli/run@0.2.0"]
+    exports = config["component"]["exports"]
+    assert len(exports) == 1 and exports[0].startswith("wasi:cli/run@0.2.")
+    assert exports[0].removeprefix("wasi:cli/run@0.2.").isdigit()
 else:
     assert "component" not in config
 assert "rootfs" not in config

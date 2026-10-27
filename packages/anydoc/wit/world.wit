@@ -1,0 +1,4 @@
+package anydoc:command;
+world cwd {
+    import wasi:cli/environment@0.2.0;
+}

@@ -1,0 +1,44 @@
+.Dd October 19, 2026
+.Dt ANYDOC 1
+.Os
+.Sh NAME
+.Nm anydoc
+.Nd convert documents to Markdown
+.Sh SYNOPSIS
+.Nm
+.Ar file | -
+.Op Fl f Ar format
+.Op Fl o Ar output
+.Op Fl -ocr Ar reject|hosted
+.Op Fl -api-url Ar origin
+.Sh DESCRIPTION
+Converts Word, PowerPoint, Excel, OpenDocument, RTF, EPUB, CSV and text PDF
+documents locally. Reads standard input when the input is a single dash.
+CSV on standard input requires an explicit format.
+.Sh OPTIONS
+.Bl -tag -width indent
+.It Fl f , Fl -format Ar format
+Select the input format explicitly.
+.It Fl o , Fl -output Ar file
+Write Markdown to the specified file instead of standard output.
+.It Fl -ocr Ar reject|hosted
+The default is reject: PDFs requiring OCR fail without any network request.
+Hosted mode first attempts local conversion; only a NeedsOcr result causes the
+entire PDF to be uploaded to Firecrawl Parse using standard WASI HTTP.
+The host must separately grant network access to the destination.
+Installing the command or passing this option does not grant network access.
+.It Fl -api-url Ar origin
+Use another Parse API deployment instead of https://api.firecrawl.dev.
+The destination still requires an explicit host grant.
+.It Fl h , Fl -help
+Display command help.
+.It Fl -version
+Display the converter version.
+.El
+.Sh CREDENTIALS
+Credentials remain in host-managed authenticated transport.
+No API key is accepted in arguments or inherited from the environment.
+Firecrawl's keyless OCR can be used with an explicit network grant.
+.Sh EXIT STATUS
+0 success; 1 conversion or I/O failure; 2 usage error; 3 OCR required;
+4 hosted OCR denied or failed. WASI CLI maps failures to a nonzero status.
