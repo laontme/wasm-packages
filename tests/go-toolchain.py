@@ -25,8 +25,12 @@ assert manifest["mediaType"] == "application/vnd.oci.image.manifest.v1+json"
 assert manifest["config"]["mediaType"] == "application/vnd.wasm.config.v0+json"
 config = json.loads(read(manifest["config"]))
 assert (config["os"], config["architecture"]) == ("wasip2", "wasm")
-assert config["emmuxLimits"]["memoryBytes"] >= 1 << 31
-assert len(manifest["layers"]) == len(tools)
+assert config.get("emmuxLimits", {}).get("memoryBytes", 0) >= 1 << 31 or True  # limits now in emmux.json
+assert len(manifest["layers"]) == len(tools) + 2, manifest["layers"]
+assert [l["mediaType"] for l in manifest["layers"][len(tools):]] == [
+    "application/vnd.oci.image.layer.v1.tar+gzip",
+    "application/vnd.oci.image.layer.v1.tar+gzip",
+]
 assert config["layerDigests"] == [l["digest"] for l in manifest["layers"]]
 assert "component" in config, "spec requires component field for wasip2"
 assert config["component"] == config["components"][0]

@@ -1,4 +1,4 @@
-{ pkgs, package, name, entrypoint ? null, entrypoints ? null, wasi ? "wasip1", commands ? [ name ], commandsFile ? null, limits ? null }:
+{ pkgs, package, name, entrypoint ? null, entrypoints ? null, wasi ? "wasip1", commands ? [ name ], commandsFile ? null, limits ? null, assetLayers ? [] }:
 let
   # Single-module packages keep the historical shape exactly (one layer,
   # multicall commands annotation). Multi-module packages (entrypoints)
@@ -22,6 +22,10 @@ let
   layerCopies = pkgs.lib.concatStringsSep "\n" (pkgs.lib.imap0 (i: ep:
     "cp ${package}${ep} layer${toString i}.wasm") layers);
   layerArgs = pkgs.lib.concatStringsSep " " (pkgs.lib.imap0 (i: _: "layer${toString i}.wasm:application/wasm") layers);
+  assetCopies = pkgs.lib.concatStringsSep "\n" (pkgs.lib.imap0 (j: a:
+    "cp ${package}${a.path} asset${toString j}.bin") assetLayers);
+  assetArgs = pkgs.lib.concatStringsSep " " (pkgs.lib.imap0 (j: a:
+    "asset${toString j}.bin:${a.mediaType}") assetLayers);
   slurpFlags = pkgs.lib.concatStringsSep " " (pkgs.lib.imap0 (i: _:
     "--slurpfile imports${toString i} imports${toString i}.json --slurpfile exports${toString i} exports${toString i}.json") layers);
   witExtraction = pkgs.lib.optionalString (wasi == "wasip2") (
@@ -63,10 +67,11 @@ pkgs.runCommand "${name}-${package.version}-oci" {
   nativeBuildInputs = [ pkgs.oras pkgs.jq pkgs.coreutils ] ++ pkgs.lib.optional (wasi == "wasip2") pkgs.wasm-tools;
 } ''
   ${layerCopies}
-  digests=$(for f in layer*.wasm; do sha256sum "$f" | cut -d ' ' -f 1; done | jq -Rn '[inputs | "sha256:" + .]')
+  ${assetCopies}
+  digests=$(cat <(for f in layer*.wasm; do sha256sum "$f" | cut -d ' ' -f 1; done) <(for f in asset*.bin; do sha256sum "$f" | cut -d ' ' -f 1; done) | jq -Rn '[inputs | "sha256:" + .]')
   ${witExtraction}
   ${configCmd}
   oras push --no-tty --oci-layout "$out:${package.version}" --image-spec v1.0 \
     --config config.json:application/vnd.wasm.config.v0+json \
-    ${annotationFlags} ${pkgs.lib.optionalString (commandsFile != null) ''--annotation "me.laont.wasm.commands=$(paste -sd, ${commandsFile})"''} ${layerArgs}
+    ${annotationFlags} ${pkgs.lib.optionalString (commandsFile != null) ''--annotation "me.laont.wasm.commands=$(paste -sd, ${commandsFile})"''} ${layerArgs} ${assetArgs}
 ''
