@@ -37,8 +37,9 @@
           goawk = stripWasm (import ./packages/goawk.nix { inherit pkgs; upstream = pkgs.goawk; });
           bc = stripWasm (cross.callPackage ./packages/bc.nix { upstream = pkgs.bc; });
           jq = stripWasm (cross.callPackage ./packages/jq.nix { upstream = pkgs.jq; });
+          go-toolchain = stripWasm (import ./packages/go-toolchain.nix { inherit pkgs; });
         in {
-          inherit jq ripgrep coreutils python findutils grep sed goawk bc anydoc;
+          inherit jq ripgrep coreutils python findutils grep sed goawk bc anydoc go-toolchain;
           default = jq;
           anydoc-oci = import ./lib/oci.nix { inherit pkgs; package = anydoc; name = "anydoc"; wasi = "wasip2"; entrypoint = "/bin/anydoc.wasm"; };
           goawk-oci = import ./lib/oci.nix { inherit pkgs; package = goawk; name = "goawk"; commands = [ "goawk" "awk" ]; entrypoint = "/bin/goawk.wasm"; };
@@ -56,6 +57,12 @@
           ripgrep-oci = import ./lib/oci.nix {
             inherit pkgs; package = ripgrep; name = "ripgrep"; commands = [ "rg" ]; entrypoint = "/bin/rg.wasm";
           };
+          go-toolchain-oci = import ./lib/oci.nix {
+            inherit pkgs; package = go-toolchain; name = "go-toolchain"; wasi = "wasip2";
+            entrypoints = [ "/bin/go.wasm" "/bin/compile.wasm" "/bin/link.wasm" "/bin/vet.wasm" "/bin/asm.wasm" ];
+            commands = [ "go" "compile" "link" "vet" "asm" ];
+            limits = { memoryBytes = 2147483648; timeoutSeconds = 1800; maxModuleBytes = 67108864; };
+          };
           jq-oci = import ./lib/oci.nix {
             inherit pkgs;
             package = jq;
@@ -72,6 +79,10 @@
             python ${./tests/anydoc.py} ${packages.anydoc}/bin/anydoc.wasm
             wasm-tools component wit ${packages.anydoc}/bin/anydoc.wasm | sed -n 's/^  import \(.*\);$/\1/p' > imports.txt
             python ${./tests/oci.py} ${packages.anydoc-oci} ${packages.anydoc}/bin/anydoc.wasm wasip2 imports.txt anydoc
+            touch $out
+          '';
+          go-toolchain = pkgs.runCommand "go-toolchain-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''
+            python ${./tests/go-toolchain.py} ${packages.go-toolchain-oci} go,compile,link,vet,asm
             touch $out
           '';
           goawk = pkgs.runCommand "goawk-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''

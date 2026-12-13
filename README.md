@@ -11,12 +11,19 @@ as CNCF Wasm OCI artifacts to GHCR.
 | ripgrep | 15.2.0 | Preview 1 | `rg` | `ghcr.io/laontme/wasm-packages/ripgrep:15.2.0` |
 | Python | 3.14.7 | Preview 1 | `python` | `ghcr.io/laontme/wasm-packages/python:3.14.7` |
 | uutils coreutils | 0.12.0 | Preview 1 | `coreutils` + 79 applets | `ghcr.io/laontme/wasm-packages/coreutils:0.12.0` |
-| uutils findutils | 0.11.0-pre.eef2c971 | Preview 1 | `findutils`, `find`, `locate`, `updatedb` | `ghcr.io/laontme/wasm-packages/findutils:0.11.0-pre.eef2c971` |
+| uutils findutils | 0.11.0-pre.82cfc21f | Preview 1 | `findutils`, `find`, `locate`, `updatedb` | Local build; not yet published |
 | uutils grep | 0.2.0-pre.89fa10cb | Preview 1 | `grep` | `ghcr.io/laontme/wasm-packages/grep:0.2.0-pre.89fa10cb` |
 | uutils sed | 0.3.0-pre.e6829c3d | Preview 1 | `sed` | `ghcr.io/laontme/wasm-packages/sed:0.3.0-pre.e6829c3d` |
 | GoAWK | 1.32.0 | Preview 1 | `goawk`, `awk` | `ghcr.io/laontme/wasm-packages/goawk:1.32.0` |
 | GNU bc | 1.08.2 | Preview 1 | `bc` | `ghcr.io/laontme/wasm-packages/bc:1.08.2` |
 | Anydoc | 0.2.4 | Preview 2 | `anydoc` | Local build; not yet published |
+| Go toolchain | 1.27.1 | Preview 2 | `go`, `compile`, `link`, `vet`, `asm` | Local build; not yet published |
+
+The Go toolchain package is multi-module: one OCI layer per command, in
+annotation order (`go,compile,link,vet,asm`), config `layerDigests` aligned,
+plus `components` metadata and `emmuxLimits` execution ceilings. The `go`
+driver spawns sibling tools through the host `emmux:proc/process` interface;
+execution needs a GOROOT tree mounted at `/goroot` (packaging in progress).
 
 Each package has a software-version tag and `latest`. Neither includes a WASI
 suffix. Build for the **lowest WASI version that supports the required tool
@@ -161,9 +168,9 @@ supports byte/UTF-8 processing rather than arbitrary locale encodings.
 Findutils is packaged as one multicall module. Invoke `findutils find ...`,
 `findutils locate ...`, or `findutils updatedb ...`; argv[0] applet dispatch is
 also supported. Its command annotation is `findutils,find,locate,updatedb`.
-A WASI-only patch replaces Rust's panicking `split_paths` in locate with
-colon-separated database paths. Sed shell-execution requests return an error
-instead of trapping on WASI. Create and query a database inside a granted tree:
+Findutils uses upstream's WASI-safe colon-separated database paths (including
+empty entries); no local filesystem patch is applied. Sed shell-execution
+requests return an error instead of trapping on WASI. Create and query a database inside a granted tree:
 
 ```sh
 nix build .#findutils -o result-findutils
@@ -238,8 +245,9 @@ wasmtime run -S http -S inherit-network=n -S cwd=/work --dir .::/work result-any
 
 The package pins Rust 1.97.1 and the upstream source commit in `Cargo.toml`, plus
 all dependencies in `Cargo.lock`. Its PDF engine is held at upstream's tested
-version. A build-time patch preserves all 4,495 lopdf glyph names in a sorted
-lookup table instead of a giant match which exceeds Wago ARM64's branch range.
+version. The original lopdf glyph lookup is used without a build-time rewrite;
+Wago's October 23 ARM64 long-branch fix supports it (verified with Emmux's
+October 28 upstream runtime base).
 The pinned typed-path dependency requires `RUSTC_BOOTSTRAP=typed_path`, limited
 to that crate's WASI filesystem extension gate. Standard WASI `initial-cwd` is
 used explicitly for relative input/output paths. The package contains `anydoc(1)`

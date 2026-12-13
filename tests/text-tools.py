@@ -58,6 +58,9 @@ with tempfile.TemporaryDirectory() as work:
         run('updatedb', '--localpaths=/sub', '--prunepaths=', '--output=/db')
         assert run('locate', '-d', '/db', 'match.txt') == '/sub/match.txt\n'
         assert run('locate', '-d', '/db:/db', '-c', 'match.txt') == '2\n'
+        # Upstream's shared splitter must preserve empty PATH-style entries,
+        # without the std::env::split_paths panic on WASI.
+        assert run('locate', '-d', ':/db::', 'match.txt') == '/sub/match.txt\n'
         run('find', '/sub', '-name', 'other', '-delete')
         assert not (root / 'sub/other').exists()
         run('xargs', status=2)

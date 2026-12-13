@@ -7,10 +7,6 @@ rustPlatform.buildRustPackage {
   # typed-path 0.12.3 (via zip) still uses std::os::wasi::ffi behind the
   # wasip2 feature gate. Enable only that pinned crate, not the whole build.
   env.RUSTC_BOOTSTRAP = "typed_path";
-  nativeBuildInputs = [ pkgs.python3 ];
-  preBuild = ''
-    python ${./anydoc/patch-lopdf.py} "$NIX_BUILD_TOP"
-  '';
   buildPhase = ''
     runHook preBuild
     cargo build --locked --offline --release --target wasm32-wasip2 -j "$NIX_BUILD_CORES"
