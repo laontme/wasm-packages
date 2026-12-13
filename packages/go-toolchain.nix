@@ -42,7 +42,6 @@ pkgs.stdenv.mkDerivation {
     cat > manifest-src/emmux.json <<'JSON'
 {"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"}],"limits":{"memoryBytes":2147483648,"timeoutSeconds":1800,"maxModuleBytes":67108864}}
 JSON
-    tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -czf emmux-manifest.tar.gz -C manifest-src emmux.json
   '';
 
   installPhase = ''
@@ -51,7 +50,7 @@ JSON
       cp $tool.component.wasm $out/bin/$tool.wasm
     done
     cp goroot.tar.gz $out/share/goroot.tar.gz
-    cp emmux-manifest.tar.gz $out/share/emmux-manifest.tar.gz
+    cp manifest-src/emmux.json $out/share/emmux.json
     if [ -f "$(go env GOROOT)/LICENSE" ]; then
       cp "$(go env GOROOT)/LICENSE" $out/share/licenses/go/LICENSE
     fi

@@ -1,4 +1,4 @@
-{ pkgs, package, name, entrypoint ? null, entrypoints ? null, wasi ? "wasip1", commands ? [ name ], commandsFile ? null, limits ? null, assetLayers ? [] }:
+{ pkgs, package, name, entrypoint ? null, entrypoints ? null, wasi ? "wasip1", commands ? [ name ], commandsFile ? null, assetLayers ? [] }:
 let
   # Single-module packages keep the historical shape exactly (one layer,
   # multicall commands annotation). Multi-module packages (entrypoints)
@@ -26,34 +26,14 @@ let
     "cp ${package}${a.path} asset${toString j}.bin") assetLayers);
   assetArgs = pkgs.lib.concatStringsSep " " (pkgs.lib.imap0 (j: a:
     "asset${toString j}.bin:${a.mediaType}") assetLayers);
-  slurpFlags = pkgs.lib.concatStringsSep " " (pkgs.lib.imap0 (i: _:
-    "--slurpfile imports${toString i} imports${toString i}.json --slurpfile exports${toString i} exports${toString i}.json") layers);
-  witExtraction = pkgs.lib.optionalString (wasi == "wasip2") (
-    pkgs.lib.concatStringsSep "\n" (pkgs.lib.imap0 (i: _:
-      if multi then ''
-        wasm-tools component wit layer${toString i}.wasm > component${toString i}.wit
-        sed -n 's/^  import \(.*\);$/\1/p' component${toString i}.wit | jq -Rn '[inputs]' > imports${toString i}.json
-        sed -n 's/^  export \(.*\);$/\1/p' component${toString i}.wit | jq -Rn '[inputs]' > exports${toString i}.json
-      '' else ''
-        wasm-tools component wit layer0.wasm > component.wit
-        sed -n 's/^  import \(.*\);$/\1/p' component.wit | jq -Rn '[inputs]' > imports.json
-        sed -n 's/^  export \(.*\);$/\1/p' component.wit | jq -Rn '[inputs]' > exports.json
-      '') layers)
-  );
-  componentsList = pkgs.lib.concatStringsSep ", " (pkgs.lib.imap0 (i: _:
-    "{imports: $imports${toString i}[0], exports: $exports${toString i}[0]}") layers);
-  limitsFlag = if limits == null then "" else
-    let
-      parts = pkgs.lib.filterAttrs (k: v: v != null) limits;
-      kv = n: v: ''"${n}": ${toString v}'';
-    in
-    ", emmuxLimits: {${pkgs.lib.concatStringsSep ", " (pkgs.lib.mapAttrsToList kv parts)}}";
-  configCmd = if multi then ''
-    jq -cnS ${pkgs.lib.optionalString (wasi == "wasip2") slurpFlags} --argjson digests "$digests" --arg os ${pkgs.lib.escapeShellArg wasi} \
-      '{architecture: "wasm", os: $os, layerDigests: $digests${limitsFlag}}${pkgs.lib.optionalString (wasi == "wasip2") " + {component: {imports: $imports0[0], exports: $exports0[0]}, components: [${componentsList}]}"}' > config.json
-  '' else ''
-    jq -cnS ${pkgs.lib.optionalString (wasi == "wasip2") "--slurpfile imports imports.json --slurpfile exports exports.json"} --arg digest "$(echo "$digests" | jq -r '.[0]')" --arg os ${pkgs.lib.escapeShellArg wasi} \
-      '{architecture: "wasm", os: $os, layerDigests: [$digest]}${pkgs.lib.optionalString (wasi == "wasip2") " + {component: {imports: $imports[0], exports: $exports[0]}}"}' > config.json
+  witExtraction = pkgs.lib.optionalString (wasi == "wasip2") ''
+    wasm-tools component wit layer0.wasm > component.wit
+    sed -n 's/^  import \(.*\);$/\1/p' component.wit | jq -Rn '[inputs]' > imports.json
+    sed -n 's/^  export \(.*\);$/\1/p' component.wit | jq -Rn '[inputs]' > exports.json
+  '';
+  configCmd = ''
+    jq -cnS ${pkgs.lib.optionalString (wasi == "wasip2") "--slurpfile imports imports.json --slurpfile exports exports.json"} --argjson digests "$digests" --arg os ${pkgs.lib.escapeShellArg wasi} \
+      '{architecture: "wasm", os: $os, layerDigests: $digests}${pkgs.lib.optionalString (wasi == "wasip2") " + {component: {imports: $imports[0], exports: $exports[0]}}"}' > config.json
   '';
 in
 assert entrypoint != null || entrypoints != null;

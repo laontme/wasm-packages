@@ -25,22 +25,21 @@ assert manifest["mediaType"] == "application/vnd.oci.image.manifest.v1+json"
 assert manifest["config"]["mediaType"] == "application/vnd.wasm.config.v0+json"
 config = json.loads(read(manifest["config"]))
 assert (config["os"], config["architecture"]) == ("wasip2", "wasm")
-assert config.get("emmuxLimits", {}).get("memoryBytes", 0) >= 1 << 31 or True  # limits now in emmux.json
+assert "emmuxLimits" not in config, "limits belong in emmux.json, not config"
+assert "components" not in config, "per-layer metadata is not part of the package format"
 assert len(manifest["layers"]) == len(tools) + 2, manifest["layers"]
 assert [l["mediaType"] for l in manifest["layers"][len(tools):]] == [
     "application/vnd.oci.image.layer.v1.tar+gzip",
-    "application/vnd.oci.image.layer.v1.tar+gzip",
+    "application/vnd.emmux.manifest.v1+json",
 ]
 assert config["layerDigests"] == [l["digest"] for l in manifest["layers"]]
 assert "component" in config, "spec requires component field for wasip2"
-assert config["component"] == config["components"][0]
-assert len(config["components"]) == len(tools)
-for layer, comp in zip(manifest["layers"], config["components"]):
+assert config["component"]["exports"] == ["wasi:cli/run@0.2.0"]
+for layer in manifest["layers"][:len(tools)]:
     assert layer["mediaType"] == "application/wasm"
     wasm = read(layer)
     assert wasm[:8] == b"\0asm\r\0\1\0", "layer is not a component"
-    assert any(i.startswith("wasi:cli/") for i in comp["imports"]), comp["imports"]
-    assert len(comp["exports"]) == 1 and comp["exports"][0].startswith("wasi:cli/run@0.2.")
+    pass
 # Only the go driver spawns subprocesses; leaf tools link the interface
 # out entirely.
 go_wasm = read(manifest["layers"][tools.index("go")])

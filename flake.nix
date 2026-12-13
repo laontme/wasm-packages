@@ -61,10 +61,9 @@
             inherit pkgs; package = go-toolchain; name = "go-toolchain"; wasi = "wasip2";
             entrypoints = [ "/bin/go.wasm" "/bin/compile.wasm" "/bin/link.wasm" "/bin/vet.wasm" "/bin/asm.wasm" ];
             commands = [ "go" "compile" "link" "vet" "asm" ];
-            limits = { memoryBytes = 2147483648; timeoutSeconds = 1800; maxModuleBytes = 67108864; };
             assetLayers = [
               { path = "/share/goroot.tar.gz"; mediaType = "application/vnd.oci.image.layer.v1.tar+gzip"; }
-              { path = "/share/emmux-manifest.tar.gz"; mediaType = "application/vnd.oci.image.layer.v1.tar+gzip"; }
+              { path = "/share/emmux.json"; mediaType = "application/vnd.emmux.manifest.v1+json"; }
             ];
           };
           jq-oci = import ./lib/oci.nix {
