@@ -46,7 +46,7 @@ let
     ", emmuxLimits: {${pkgs.lib.concatStringsSep ", " (pkgs.lib.mapAttrsToList kv parts)}}";
   configCmd = if multi then ''
     jq -cnS ${pkgs.lib.optionalString (wasi == "wasip2") slurpFlags} --argjson digests "$digests" --arg os ${pkgs.lib.escapeShellArg wasi} \
-      '{architecture: "wasm", os: $os, layerDigests: $digests${limitsFlag}}${pkgs.lib.optionalString (wasi == "wasip2") " + {components: [${componentsList}]}"}' > config.json
+      '{architecture: "wasm", os: $os, layerDigests: $digests${limitsFlag}}${pkgs.lib.optionalString (wasi == "wasip2") " + {component: {imports: $imports0[0], exports: $exports0[0]}, components: [${componentsList}]}"}' > config.json
   '' else ''
     jq -cnS ${pkgs.lib.optionalString (wasi == "wasip2") "--slurpfile imports imports.json --slurpfile exports exports.json"} --arg digest "$(echo "$digests" | jq -r '.[0]')" --arg os ${pkgs.lib.escapeShellArg wasi} \
       '{architecture: "wasm", os: $os, layerDigests: [$digest]}${pkgs.lib.optionalString (wasi == "wasip2") " + {component: {imports: $imports[0], exports: $exports[0]}}"}' > config.json

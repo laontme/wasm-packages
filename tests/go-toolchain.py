@@ -28,7 +28,8 @@ assert (config["os"], config["architecture"]) == ("wasip2", "wasm")
 assert config["emmuxLimits"]["memoryBytes"] >= 1 << 31
 assert len(manifest["layers"]) == len(tools)
 assert config["layerDigests"] == [l["digest"] for l in manifest["layers"]]
-assert "component" not in config
+assert "component" in config, "spec requires component field for wasip2"
+assert config["component"] == config["components"][0]
 assert len(config["components"]) == len(tools)
 for layer, comp in zip(manifest["layers"], config["components"]):
     assert layer["mediaType"] == "application/wasm"
