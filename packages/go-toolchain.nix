@@ -40,7 +40,7 @@ pkgs.stdenv.mkDerivation {
     # indices for mounts count tar asset layers only (0 = goroot).
     mkdir -p manifest-src
     cat > manifest-src/emmux.json <<'JSON'
-{"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"}],"limits":{"memoryBytes":2147483648,"timeoutSeconds":1800,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":536870912}}
+{"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"}],"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":536870912}}
 JSON
   '';
 
