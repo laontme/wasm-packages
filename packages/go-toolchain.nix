@@ -35,6 +35,11 @@ pkgs.stdenv.mkDerivation {
       : > goroot-tree/pkg/tool/wasip1_wasm/$t
       chmod +x goroot-tree/pkg/tool/wasip1_wasm/$t
     done
+    # go fmt looks up $GOROOT/bin/gofmt first; placeholder (exec resolves
+    # through the host proc registry by basename, like pkg/tool entries).
+    mkdir -p goroot-tree/bin
+    : > goroot-tree/bin/gofmt
+    chmod +x goroot-tree/bin/gofmt
     tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -czf goroot.tar.gz -C goroot-tree .
     # Developer manifest (emmux.json): commands/mounts/limits. Layer
     # indices for mounts count tar asset layers only (0 = goroot).
