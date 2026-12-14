@@ -16,7 +16,7 @@ pkgs.stdenv.mkDerivation {
     export GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOPROXY=off
     GOROOT=$(go env GOROOT)
     sed -e "s|GOROOT|$GOROOT|g" -e "s|OVERLAYDIR|${src}/overlay|g" ${src}/overlay.json.tmpl > overlay.json
-    for tool in go compile link vet asm; do
+    for tool in go compile link vet asm gofmt; do
       go build -buildmode=c-shared -overlay=overlay.json -o $tool.core.wasm cmd/$tool
       wasm-tools component embed ${src}/world.wit -w root:component/root $tool.core.wasm -o embedded.wasm
       wasm-tools component new embedded.wasm -o $tool.component.wasm
@@ -31,7 +31,7 @@ pkgs.stdenv.mkDerivation {
     cp -a $GOROOT/lib goroot-tree/lib
     cp $GOROOT/VERSION goroot-tree/VERSION
     cp -a $GOROOT/pkg/include/. goroot-tree/pkg/include/ 2>/dev/null || true
-    for t in compile link vet asm cover fix preprofile; do
+    for t in compile link vet asm gofmt cover fix preprofile; do
       : > goroot-tree/pkg/tool/wasip1_wasm/$t
       chmod +x goroot-tree/pkg/tool/wasip1_wasm/$t
     done
@@ -40,13 +40,13 @@ pkgs.stdenv.mkDerivation {
     # indices for mounts count tar asset layers only (0 = goroot).
     mkdir -p manifest-src
     cat > manifest-src/emmux.json <<'JSON'
-{"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"}],"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":536870912}}
+{"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4,"gofmt":5},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"}],"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":536870912}}
 JSON
   '';
 
   installPhase = ''
     mkdir -p $out/bin $out/share/licenses/go $out/share
-    for tool in go compile link vet asm; do
+    for tool in go compile link vet asm gofmt; do
       cp $tool.component.wasm $out/bin/$tool.wasm
     done
     cp goroot.tar.gz $out/share/goroot.tar.gz
@@ -57,7 +57,7 @@ JSON
   '';
 
   meta = {
-    description = "Go toolchain (go/compile/link/vet/asm) as WASI P2 components with emmux:proc virtual exec";
+    description = "Go toolchain (go/compile/link/vet/asm/gofmt) as WASI P2 components with emmux:proc virtual exec";
     license = pkgs.lib.licenses.bsd3;
     mainProgram = "go";
   };
