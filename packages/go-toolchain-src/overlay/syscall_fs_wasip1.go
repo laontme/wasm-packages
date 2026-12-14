@@ -209,6 +209,18 @@ func fd_close(fd int32) Errno {
 	if ent == nil {
 		return EBADF
 	}
+	if ent.sockTCP >= 0 {
+		if ent.sockIn >= 0 {
+			p2InputStreamDrop(ent.sockIn)
+		}
+		if ent.sockOut >= 0 {
+			p2OutputStreamDrop(ent.sockOut)
+		}
+		p2TCPDrop(ent.sockTCP)
+		netpollUnregisterStreams(uintptr(fd))
+		delete(p2fds, fd)
+		return 0
+	}
 	if ent.desc < 0 {
 		delete(p2fds, fd)
 		return 0
@@ -291,6 +303,9 @@ func fd_read(fd int32, iovs *iovec, iovsLen size, nread *size) Errno {
 		ent.pipe.buf = ent.pipe.buf[n:]
 		*nread = size(n)
 		return 0
+	}
+	if ent.sockIn >= 0 {
+		return p2SockReadInto(ent.sockIn, iovs, iovsLen, nread)
 	}
 	if ent.desc == -3 {
 		*nread = 0
@@ -439,6 +454,9 @@ func fd_write(fd int32, iovs *iovec, iovsLen size, nwritten *size) Errno {
 			}
 			return 0
 		}
+		if ent.sockOut >= 0 {
+			return p2SockWriteFrom(ent.sockOut, iovs, iovsLen, nwritten)
+		}
 		if ent.desc < 0 {
 			var total size
 			for i := size(0); i < iovsLen; i++ {
@@ -514,6 +532,11 @@ type p2fdEnt struct {
 	dirStream int32
 	pipe      *p2pipe
 	pipeWrite bool
+	// Brokered TCP socket (desc == -2): host wdasi tcp-socket handle and
+	// its two streams, -1 when absent.
+	sockTCP int32
+	sockIn  int32
+	sockOut int32
 }
 
 var p2fds = map[int32]*p2fdEnt{}
@@ -522,7 +545,7 @@ var p2NextFD int32 = 3
 func p2AllocFD(desc int32) int32 {
 	fd := p2NextFD
 	p2NextFD++
-	p2fds[fd] = &p2fdEnt{desc: desc, dirStream: -1}
+	p2fds[fd] = &p2fdEnt{desc: desc, dirStream: -1, sockTCP: -1, sockIn: -1, sockOut: -1}
 	return fd
 }
 
