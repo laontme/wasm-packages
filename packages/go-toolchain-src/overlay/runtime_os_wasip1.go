@@ -172,6 +172,14 @@ func exit(code int32) {
 var stdoutHandle int32 = -1
 var stderrHandle int32 = -1
 
+// Canonical ABI return buffers must not live on the Go stack: host
+// lowering re-enters cabi_realloc, which can grow and move that stack.
+var write1Ret resultRet
+var readRandomRet listRet
+var goenvsArgsRet listRet
+var goenvsEnvRet listRet
+var walltimeRet wallDateTime
+
 func write1(fd uintptr, p unsafe.Pointer, n int32) int32 {
 	var h int32
 	if fd == 2 {
@@ -185,10 +193,10 @@ func write1(fd uintptr, p unsafe.Pointer, n int32) int32 {
 		}
 		h = stdoutHandle
 	}
-	var ret resultRet
+	ret := &write1Ret
 	off := int32(0)
 	for off < n {
-		streamCheckWrite(h, unsafe.Pointer(&ret))
+		streamCheckWrite(h, unsafe.Pointer(ret))
 		if ret.tag != 0 {
 			throw("stream check-write failed")
 		}
@@ -200,13 +208,13 @@ func write1(fd uintptr, p unsafe.Pointer, n int32) int32 {
 		if uint64(chunk) > permit {
 			chunk = int32(permit)
 		}
-		streamWrite(h, (*byte)(unsafe.Pointer(uintptr(p) + uintptr(off))), uint32(chunk), unsafe.Pointer(&ret))
+		streamWrite(h, (*byte)(unsafe.Pointer(uintptr(p)+uintptr(off))), uint32(chunk), unsafe.Pointer(ret))
 		if ret.tag != 0 {
 			throw("stream write failed")
 		}
 		off += chunk
 	}
-	streamFlush(h, unsafe.Pointer(&ret))
+	streamFlush(h, unsafe.Pointer(ret))
 	if ret.tag != 0 {
 		throw("stream flush failed")
 	}
@@ -224,8 +232,8 @@ func readRandom(r []byte) int {
 	if len(r) == 0 {
 		return 0
 	}
-	var ret listRet
-	getRandom(uint64(len(r)), unsafe.Pointer(&ret))
+	ret := &readRandomRet
+	getRandom(uint64(len(r)), unsafe.Pointer(ret))
 	if ret.len != uint32(len(r)) {
 		return 0
 	}
@@ -236,8 +244,8 @@ func readRandom(r []byte) int {
 }
 
 func goenvs() {
-	var aret listRet
-	getArguments(unsafe.Pointer(&aret))
+	aret := &goenvsArgsRet
+	getArguments(unsafe.Pointer(aret))
 	argslice = make([]string, aret.len)
 	if aret.len > 0 {
 		elems := unsafe.Slice((*listRet)(unsafe.Pointer(uintptr(aret.ptr))), int(aret.len))
@@ -248,8 +256,8 @@ func goenvs() {
 		}
 		canonFree(aret.ptr, aret.len*8, 4)
 	}
-	var eret listRet
-	getEnvironment(unsafe.Pointer(&eret))
+	eret := &goenvsEnvRet
+	getEnvironment(unsafe.Pointer(eret))
 	envs = make([]string, eret.len)
 	if eret.len > 0 {
 		type kv struct{ kp, kl, vp, vl uint32 }
@@ -268,8 +276,8 @@ func goenvs() {
 func walltime() (sec int64, nsec int32) { return walltime1() }
 
 func walltime1() (sec int64, nsec int32) {
-	var dt wallDateTime
-	wallNow(unsafe.Pointer(&dt))
+	dt := &walltimeRet
+	wallNow(unsafe.Pointer(dt))
 	return int64(dt.sec), int32(dt.nsec)
 }
 

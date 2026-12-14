@@ -13,6 +13,32 @@ import (
 	"unsafe"
 )
 
+// Canonical ABI return buffers live in global memory: the host re-enters
+// cabi_realloc while lowering results, which can move the Go stack.
+var fdWriteRet p2ResultRet
+var fd_filestat_set_sizeRet [2]uint64
+var p2DescStatErrnoRet [16]uint64
+var p2ReadIntoRet [4]uint64
+var p2WriteFromRet [4]uint64
+var p2StdinReadIntoRet [4]uint64
+var p2FetchDirEntsRet [2]uint64
+var p2FetchDirEnts2Ret [8]uint64
+var p2StartProcessRet [3]uint64
+var fd_syncRet [2]uint64
+var path_create_directoryRet [2]uint64
+var path_filestat_getRet [16]uint64
+var path_filestat_set_timesRet [2]uint64
+var path_linkRet [2]uint64
+var path_readlinkRet [4]uint64
+var path_remove_directoryRet [2]uint64
+var path_renameRet [2]uint64
+var path_symlinkRet [2]uint64
+var path_unlink_fileRet [2]uint64
+var path_openRet [2]uint64
+var randomGetRet p2ListRet
+var fd_fdstat_getRet [2]uint64
+var initRet p2ListRet
+
 func init() {
 	// Try to set stdio to non-blocking mode before the os package
 	// calls NewFile for each fd. NewFile queries the non-blocking flag
@@ -210,8 +236,7 @@ func fd_filestat_set_size(fd int32, set_size filesize) Errno {
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&fd_filestat_set_sizeRet[0])), 16)
 	p2DescSetSize(ent.desc, set_size, unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -444,8 +469,8 @@ func fd_write(fd int32, iovs *iovec, iovsLen size, nwritten *size) Errno {
 		}
 		off := size(0)
 		for off < v.bufLen {
-			var ret p2ResultRet
-			p2StreamCheckWrite(h, unsafe.Pointer(&ret))
+			ret := &fdWriteRet
+			p2StreamCheckWrite(h, unsafe.Pointer(ret))
 			if ret.tag != 0 {
 				return EIO
 			}
@@ -457,7 +482,7 @@ func fd_write(fd int32, iovs *iovec, iovsLen size, nwritten *size) Errno {
 			if uint64(chunk) > permit {
 				chunk = size(permit)
 			}
-			p2StreamWrite(h, (*byte)(unsafe.Pointer(uintptr(v.buf)+uintptr(off))), chunk, unsafe.Pointer(&ret))
+			p2StreamWrite(h, (*byte)(unsafe.Pointer(uintptr(v.buf)+uintptr(off))), chunk, unsafe.Pointer(ret))
 			if ret.tag != 0 {
 				return EIO
 			}
@@ -465,8 +490,8 @@ func fd_write(fd int32, iovs *iovec, iovsLen size, nwritten *size) Errno {
 		}
 		total += v.bufLen
 	}
-	var ret p2ResultRet
-	p2StreamFlush(h, unsafe.Pointer(&ret))
+	ret := &fdWriteRet
+	p2StreamFlush(h, unsafe.Pointer(ret))
 	if ret.tag != 0 {
 		return EIO
 	}
@@ -737,8 +762,7 @@ func p2OptTimeNs(ret []byte, off int) uint64 {
 }
 
 func p2DescStatErrno(desc int32, st *Stat_t) Errno {
-	var retArr [16]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 128)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2DescStatErrnoRet[0])), 128)
 	p2DescStat(desc, unsafe.Pointer(&ret[0]))
 	if e := p2ResOff(ret[:], 8); e != 0 {
 		return e
@@ -771,14 +795,14 @@ func p2ReadInto(desc int32, iovs *iovec, iovsLen size, offset uint64, explicit b
 			if len(want) > 256<<10 {
 				want = want[:256<<10]
 			}
-			var retArr [4]uint64
-			ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 32)
+			ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2ReadIntoRet[0])), 32)
 			p2DescRead(desc, uint64(len(want)), curOff, unsafe.Pointer(&ret[0]))
 			if e := p2ResOff(ret[:], 4); e != 0 {
 				return e
 			}
 			src := unsafe.Slice((*byte)(unsafe.Pointer(uintptr(p2U32(ret[:], 4)))), int(p2U32(ret[:], 8)))
 			n := copy(dst, src)
+
 			runtime.CanonFree(p2U32(ret[:], 4), p2U32(ret[:], 8), 1)
 			totalRead += n
 			curOff += uint64(n)
@@ -806,7 +830,7 @@ func p2WriteFrom(desc int32, iovs *iovec, iovsLen size, offset uint64, nwritten 
 			if len(chunk) > 256<<10 {
 				chunk = chunk[:256<<10]
 			}
-			var ret [32]byte
+			ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2WriteFromRet[0])), 32)
 			p2DescWrite(desc, &chunk[0], uint32(len(chunk)), offset+uint64(total), unsafe.Pointer(&ret[0]))
 			if e := p2ResOff(ret[:], 8); e != 0 {
 				return e
@@ -827,8 +851,7 @@ func p2StdinReadInto(iovs *iovec, iovsLen size, nread *size) Errno {
 	for i := size(0); i < iovsLen; i++ {
 		total += unsafe.Slice(iovs, int(iovsLen))[i].bufLen
 	}
-	var retArr [4]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 32)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2StdinReadIntoRet[0])), 32)
 	p2StreamRead(p2StdinHandle, uint64(total), unsafe.Pointer(&ret[0]))
 	if ret[0] != 0 {
 		return EIO
@@ -853,8 +876,7 @@ func p2FetchDirEnts(ent *p2fdEnt) Errno {
 	if ent.dirEnts != nil {
 		return 0
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2FetchDirEntsRet[0])), 16)
 	p2ReadDirectory(ent.desc, unsafe.Pointer(&ret[0]))
 	if e := p2ResOff(ret[:], 4); e != 0 {
 		return e
@@ -864,8 +886,7 @@ func p2FetchDirEnts(ent *p2fdEnt) Errno {
 	ent.dirEnts = [][]byte{}
 	idx := uint64(0)
 	for {
-		var rretArr [8]uint64
-		rret := unsafe.Slice((*byte)(unsafe.Pointer(&rretArr[0])), 64)
+		rret := unsafe.Slice((*byte)(unsafe.Pointer(&p2FetchDirEnts2Ret[0])), 64)
 		p2ReadDirEntry(stream, unsafe.Pointer(&rret[0]))
 		if e := p2ResOff(rret[:], 8); e != 0 {
 			return e
@@ -954,7 +975,7 @@ func p2StartProcess(argv0 string, argv []string, attr *ProcAttr) (int, uintptr, 
 			uint32(uintptr(unsafe.Pointer(unsafe.StringData(v)))), uint32(len(v)),
 		}
 	}
-	var ret [24]byte
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2StartProcessRet[0])), 24)
 	cwdData := (*byte)(unsafe.Pointer(unsafe.StringData(dir)))
 	argvPtr := (*byte)(unsafe.Pointer(unsafe.SliceData(argvList)))
 	envPtr := (*byte)(unsafe.Pointer(unsafe.SliceData(envTuples)))
@@ -1021,8 +1042,7 @@ func fd_sync(fd int32) Errno {
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&fd_syncRet[0])), 16)
 	p2DescSyncData(ent.desc, unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1032,8 +1052,7 @@ func path_create_directory(fd int32, path *byte, pathLen size) Errno {
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_create_directoryRet[0])), 16)
 	p2CreateDirAt(ent.desc, path, uint32(pathLen), unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1043,8 +1062,7 @@ func path_filestat_get(fd int32, flags lookupflags, path *byte, pathLen size, bu
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [16]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 128)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_filestat_getRet[0])), 128)
 	p2DescStatAt(ent.desc, uint32(flags), path, uint32(pathLen), unsafe.Pointer(&ret[0]))
 	if e := p2ResOff(ret[:], 8); e != 0 {
 		return e
@@ -1065,8 +1083,7 @@ func path_filestat_set_times(fd int32, flags lookupflags, path *byte, pathLen si
 	}
 	at, asec, ansec := p2NewTimestamp(atim, fstflags&FILESTAT_SET_ATIM != 0, fstflags&FILESTAT_SET_ATIM_NOW != 0)
 	mt, msec, mnsec := p2NewTimestamp(mtim, fstflags&FILESTAT_SET_MTIM != 0, fstflags&FILESTAT_SET_MTIM_NOW != 0)
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_filestat_set_timesRet[0])), 16)
 	p2SetTimesAt(ent.desc, uint32(flags), path, uint32(pathLen), at, asec, ansec, mt, msec, mnsec, unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1077,8 +1094,7 @@ func path_link(oldFd int32, oldFlags lookupflags, oldPath *byte, oldPathLen size
 	if oent == nil || nent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_linkRet[0])), 16)
 	p2LinkAt(oent.desc, uint32(oldFlags), oldPath, uint32(oldPathLen), nent.desc, newPath, uint32(newPathLen), unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1088,8 +1104,7 @@ func path_readlink(fd int32, path *byte, pathLen size, buf *byte, bufLen size, n
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [4]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 32)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_readlinkRet[0])), 32)
 	p2ReadlinkAt(ent.desc, path, uint32(pathLen), unsafe.Pointer(&ret[0]))
 	if e := p2ResOff(ret[:], 4); e != 0 {
 		return e
@@ -1106,8 +1121,7 @@ func path_remove_directory(fd int32, path *byte, pathLen size) Errno {
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_remove_directoryRet[0])), 16)
 	p2RemoveDirAt(ent.desc, path, uint32(pathLen), unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1118,8 +1132,7 @@ func path_rename(oldFd int32, oldPath *byte, oldPathLen size, newFd int32, newPa
 	if oent == nil || nent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_renameRet[0])), 16)
 	p2RenameAt(oent.desc, oldPath, uint32(oldPathLen), nent.desc, newPath, uint32(newPathLen), unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1129,8 +1142,7 @@ func path_symlink(oldPath *byte, oldPathLen size, fd int32, newPath *byte, newPa
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_symlinkRet[0])), 16)
 	p2SymlinkAt(ent.desc, oldPath, uint32(oldPathLen), newPath, uint32(newPathLen), unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1140,8 +1152,7 @@ func path_unlink_file(fd int32, path *byte, pathLen size) Errno {
 	if ent == nil {
 		return EBADF
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_unlink_fileRet[0])), 16)
 	p2UnlinkAt(ent.desc, path, uint32(pathLen), unsafe.Pointer(&ret[0]))
 	return p2Res(ret[:])
 }
@@ -1158,8 +1169,7 @@ func path_open(rootFD int32, dirflags lookupflags, path *byte, pathLen size, ofl
 	if fsRightsBase&RIGHT_FD_WRITE != 0 {
 		descFlags |= 1 << 1
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&path_openRet[0])), 16)
 	p2OpenAt(rent.desc, uint32(dirflags), path, uint32(pathLen), uint32(oflags), descFlags, unsafe.Pointer(&ret[0]))
 	if e := p2ResOff(ret[:], 4); (e == EACCES || e == EROFS || e == EPERM) && descFlags&(1<<5) != 0 {
 		p2OpenAt(rent.desc, uint32(dirflags), path, uint32(pathLen), uint32(oflags), descFlags&^(1<<5), unsafe.Pointer(&ret[0]))
@@ -1176,8 +1186,8 @@ func path_open(rootFD int32, dirflags lookupflags, path *byte, pathLen size, ofl
 }
 
 func random_get(buf *byte, bufLen size) Errno {
-	var ret p2ListRet
-	p2GetRandom(uint64(bufLen), unsafe.Pointer(&ret))
+	ret := &randomGetRet
+	p2GetRandom(uint64(bufLen), unsafe.Pointer(ret))
 	if ret.len != uint32(bufLen) {
 		return EIO
 	}
@@ -1214,8 +1224,7 @@ func fd_fdstat_get(fd int32, buf *fdstat) Errno {
 		buf.filetype = FILETYPE_CHARACTER_DEVICE
 		return 0
 	}
-	var retArr [2]uint64
-	ret := unsafe.Slice((*byte)(unsafe.Pointer(&retArr[0])), 16)
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&fd_fdstat_getRet[0])), 16)
 	p2DescGetType(ent.desc, unsafe.Pointer(&ret[0]))
 	if e := p2Res(ret[:]); e != 0 {
 		return e
@@ -1283,8 +1292,8 @@ var preopens []opendir
 var cwd string
 
 func init() {
-	var ret p2ListRet
-	p2GetDirectories(unsafe.Pointer(&ret))
+	ret := &initRet
+	p2GetDirectories(unsafe.Pointer(ret))
 	if ret.len > 0 {
 		type tup struct {
 			desc    int32
