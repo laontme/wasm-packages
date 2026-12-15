@@ -70,6 +70,8 @@ var wasmFuncTypes = map[string]*wasmFuncType{
 	"_rt0_wasm_js":            {Params: []byte{}},                                         //
 	"_rt0_wasm_wasip1":        {Params: []byte{}},                                         //
 	"_rt0_wasm_wasip1_lib":    {Params: []byte{}},                                         //
+	"_rt0_wasm_wasip2":        {Params: []byte{}},                                         //
+	"_rt0_wasm_wasip2_lib":    {Params: []byte{}},                                         //
 	"wasm_export__start":      {},                                                         //
 	"wasm_export_run":         {Params: []byte{I32, I32}},                                 // argc, argv
 	"wasm_export_resume":      {Params: []byte{}},                                         //
@@ -145,10 +147,11 @@ func asmb(ctxt *ld.Link, ldr *loader.Loader) {
 // Spec: https://webassembly.github.io/spec/core/binary/modules.html
 func asmb2(ctxt *ld.Link, ldr *loader.Loader) {
 	// Fixed-world component emission: buffer the core module, wrap it
-	// in a WASI P2 component at the end (see component.go).
+	// in a WASI P2 component at the end (see component.go). Default
+	// for GOOS=wasip2; -component forces it for GOOS=wasip1.
 	var compBuf *ld.OutBuf
 	realOut := ctxt.Out
-	if *ld.FlagComponent {
+	if *ld.FlagComponent || buildcfg.GOOS == "wasip2" {
 		compBuf = ld.NewOutBuf(ctxt.Arch)
 		ctxt.Out = compBuf
 		defer func() {
@@ -435,16 +438,24 @@ func writeExportSec(ctxt *ld.Link, ldr *loader.Loader, lenHostImports int) {
 	sizeOffset := writeSecHeader(ctxt, sectionExport)
 
 	switch buildcfg.GOOS {
-	case "wasip1":
+	case "wasip1", "wasip2":
 		writeUleb128(ctxt.Out, uint64(2+len(ldr.WasmExports))) // number of exports
 		var entry, entryExpName string
-		switch ctxt.BuildMode {
-		case ld.BuildModeExe:
-			entry = "_rt0_wasm_wasip1"
-			entryExpName = "_start"
-		case ld.BuildModeCShared:
-			entry = "_rt0_wasm_wasip1_lib"
+		if buildcfg.GOOS == "wasip2" {
+			// wasip2 is always a reactor component: runtime init via
+			// _initialize (fixup start), user main via wasi:cli/run
+			// exported by runtime/os_wasip2.go.
+			entry = "_rt0_wasm_wasip2_lib"
 			entryExpName = "_initialize"
+		} else {
+			switch ctxt.BuildMode {
+			case ld.BuildModeExe:
+				entry = "_rt0_wasm_wasip1"
+				entryExpName = "_start"
+			case ld.BuildModeCShared:
+				entry = "_rt0_wasm_wasip1_lib"
+				entryExpName = "_initialize"
+			}
 		}
 		s := ldr.Lookup(entry, 0)
 		if s == 0 {
