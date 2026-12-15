@@ -80,7 +80,7 @@ func sysSocket(family, sotype, proto int) (int, error) {
 // (the host broker always dials from an ephemeral port).
 func socket(ctx context.Context, net string, family, sotype, proto int, ipv6only bool, laddr, raddr sockaddr, ctrlCtxFn func(context.Context, string, string, syscall.RawConn) error) (*netFD, error) {
 	if raddr == nil {
-		return nil, os.NewSyscallError("listen", syscall.EACCES)
+		return listenSocket(net, family, sotype, proto, laddr, ctrlCtxFn)
 	}
 	if sotype != syscall.SOCK_STREAM {
 		return nil, os.NewSyscallError("socket", syscall.EPROTONOSUPPORT)
@@ -203,4 +203,41 @@ func (ffd *fakeNetFD) writeToInet6(p []byte, sa *syscall.SockaddrInet6) (n int, 
 
 func (ffd *fakeNetFD) dup() (f *os.File, err error) {
 	return nil, os.NewSyscallError("dup", syscall.ENOSYS)
+}
+
+// listenSocket creates a brokered listening fd: host binds per grant,
+// guest accepts. Backlog is clamped by the host accept queue.
+func listenSocket(net string, family, sotype, proto int, laddr sockaddr, ctrlCtxFn func(context.Context, string, string, syscall.RawConn) error) (*netFD, error) {
+	if sotype != syscall.SOCK_STREAM {
+		return nil, os.NewSyscallError("socket", syscall.EPROTONOSUPPORT)
+	}
+	if ctrlCtxFn != nil {
+		return nil, os.NewSyscallError("socket", syscall.ENOTSUP)
+	}
+	sysfd, err := syscall.Socket(family, sotype, proto)
+	if err != nil {
+		return nil, os.NewSyscallError("socket", err)
+	}
+	sa, err := laddr.sockaddr(family)
+	if err != nil {
+		syscall.Close(sysfd)
+		return nil, err
+	}
+	if err := syscall.Bind(sysfd, sa); err != nil {
+		syscall.Close(sysfd)
+		return nil, os.NewSyscallError("bind", err)
+	}
+	if err := syscall.Listen(sysfd, 128); err != nil {
+		syscall.Close(sysfd)
+		return nil, os.NewSyscallError("listen", err)
+	}
+	fd := newFD(net, sysfd)
+	if laddr != nil {
+		fd.laddr = laddr
+	}
+	if err := fd.init(); err != nil {
+		fd.Close()
+		return nil, err
+	}
+	return fd, nil
 }

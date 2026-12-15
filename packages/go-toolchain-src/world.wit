@@ -868,6 +868,7 @@ package wasi:sockets@0.2.0 {
   interface tcp {
     use network.{network};
     use wasi:io/streams@0.2.9.{input-stream, output-stream};
+    use wasi:io/poll@0.2.9.{pollable};
 
     enum error-code {
       unknown,
@@ -919,7 +920,13 @@ package wasi:sockets@0.2.0 {
     resource tcp-socket {
       start-connect: func(network: borrow<network>, remote-address: ip-socket-address) -> result<_, error-code>;
       finish-connect: func() -> result<tuple<own<input-stream>, own<output-stream>>, error-code>;
+      start-bind: func(network: borrow<network>, local-address: ip-socket-address) -> result<_, error-code>;
+      finish-bind: func() -> result<_, error-code>;
+      start-listen: func(backlog: u64) -> result<_, error-code>;
+      finish-listen: func() -> result<_, error-code>;
+      accept: func() -> result<tuple<own<tcp-socket>, own<input-stream>, own<output-stream>>, error-code>;
       shutdown: func(how: shutdown-type) -> result<_, error-code>;
+      subscribe: func() -> pollable;
     }
   }
 

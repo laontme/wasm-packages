@@ -9,6 +9,7 @@ package net
 import (
 	"context"
 	"internal/bytealg"
+	"strings"
 	"sync"
 	"syscall"
 )
@@ -70,6 +71,22 @@ func (r *Resolver) lookupHost(ctx context.Context, host string) (addrs []string,
 func (r *Resolver) lookupIP(ctx context.Context, network, host string) (addrs []IPAddr, err error) {
 	if ipb, ok := parseIP(host); ok {
 		return []IPAddr{{IP: IP(ipb[:])}}, nil
+	}
+	// Loopback names resolve locally (RFC 6761): no broker/DNS round
+	// trip, and listen on "localhost" must not depend on egress grants.
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		loop := func(s string) IPAddr {
+			b, _ := parseIP(s)
+			return IPAddr{IP: IP(b[:])}
+		}
+		switch network {
+		case "ip4":
+			return []IPAddr{loop("127.0.0.1")}, nil
+		case "ip6":
+			return []IPAddr{loop("::1")}, nil
+		default:
+			return []IPAddr{loop("127.0.0.1"), loop("::1")}, nil
+		}
 	}
 	strs, err := syscall.HostLookupIP(host)
 	if err != nil {

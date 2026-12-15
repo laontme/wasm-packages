@@ -82,6 +82,26 @@ func p2ResolveNext(stream int32, ret unsafe.Pointer)
 func p2ResolveStreamDrop(handle int32)
 
 //go:noescape
+//go:wasmimport wasi:sockets/tcp@0.2.0 [method]tcp-socket.start-bind
+func p2TCPStartBind(sock int32, network int32, disc uint32, port uint32, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9 uint32, ret unsafe.Pointer)
+
+//go:noescape
+//go:wasmimport wasi:sockets/tcp@0.2.0 [method]tcp-socket.finish-bind
+func p2TCPFinishBind(sock int32, ret unsafe.Pointer)
+
+//go:noescape
+//go:wasmimport wasi:sockets/tcp@0.2.0 [method]tcp-socket.start-listen
+func p2TCPStartListen(sock int32, backlog uint64, ret unsafe.Pointer)
+
+//go:noescape
+//go:wasmimport wasi:sockets/tcp@0.2.0 [method]tcp-socket.finish-listen
+func p2TCPFinishListen(sock int32, ret unsafe.Pointer)
+
+//go:noescape
+//go:wasmimport wasi:sockets/tcp@0.2.0 [method]tcp-socket.accept
+func p2TCPAccept(sock int32, ret unsafe.Pointer)
+
+//go:noescape
 //go:wasmimport wasi:io/streams@0.2.9 [resource-drop]input-stream
 func p2InputStreamDrop(handle int32)
 
@@ -112,6 +132,8 @@ func p2SockErrno(code uint32) Errno {
 		return ETIMEDOUT
 	case 7, 8, 19: // not-in-progress, would-block, temporary-resolver-failure
 		return EAGAIN
+	case 12: // address-in-use
+		return EADDRINUSE
 	case 13, 18: // remote-unreachable, name-unresolvable
 		return EHOSTUNREACH
 	case 14: // connection-refused
@@ -152,30 +174,35 @@ func Socket(family, sotype, proto int) (fd int, err error) {
 	return int(fd32), nil
 }
 
-func Connect(fd int, sa Sockaddr) error {
-	ent := p2fds[int32(fd)]
-	if ent == nil || ent.sockTCP < 0 {
-		return EBADF
-	}
-	var disc, port uint32
-	var x [10]uint32
+func encodeSockaddr(sa Sockaddr) (disc, port uint32, x [10]uint32, err error) {
 	switch sa := sa.(type) {
 	case *SockaddrInet4:
-		disc = 0
 		port = uint32(sa.Port)
 		for i := 0; i < 4; i++ {
 			x[i] = uint32(sa.Addr[i])
 		}
+		return 0, port, x, nil
 	case *SockaddrInet6:
-		disc = 1
 		port = uint32(sa.Port)
 		x[0] = 0 // flow-info
 		for i := 0; i < 8; i++ {
 			x[1+i] = uint32(sa.Addr[2*i])<<8 | uint32(sa.Addr[2*i+1])
 		}
 		x[9] = sa.ZoneId
+		return 1, port, x, nil
 	default:
-		return EINVAL
+		return 0, 0, x, EINVAL
+	}
+}
+
+func Connect(fd int, sa Sockaddr) error {
+	ent := p2fds[int32(fd)]
+	if ent == nil || ent.sockTCP < 0 {
+		return EBADF
+	}
+	disc, port, x, err := encodeSockaddr(sa)
+	if err != nil {
+		return err
 	}
 	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2SockStartRet[0])), 32)
 	p2TCPStartConnect(ent.sockTCP, p2Net(), disc, port, x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[9], unsafe.Pointer(&ret[0]))
@@ -201,8 +228,29 @@ func netpollRegisterStreams(fd uintptr, in, out int32)
 //go:linkname netpollUnregisterStreams runtime.NetpollUnregisterStreams
 func netpollUnregisterStreams(fd uintptr)
 
+//go:noescape
+//go:linkname netpollRegisterListener runtime.NetpollRegisterListener
+func netpollRegisterListener(fd uintptr, poll int32)
+
 func Bind(fd int, sa Sockaddr) error {
-	return EACCES // listen/ingress is out of scope; host-brokered egress only
+	ent := p2fds[int32(fd)]
+	if ent == nil || ent.sockTCP < 0 {
+		return EBADF
+	}
+	disc, port, x, err := encodeSockaddr(sa)
+	if err != nil {
+		return err
+	}
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2SockStartRet[0])), 32)
+	p2TCPStartBind(ent.sockTCP, p2Net(), disc, port, x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[9], unsafe.Pointer(&ret[0]))
+	if e := p2SockResultErrno(ret, 1); e != 0 {
+		return e
+	}
+	p2TCPFinishBind(ent.sockTCP, unsafe.Pointer(&ret[0]))
+	if e := p2SockResultErrno(ret, 1); e != 0 {
+		return e
+	}
+	return nil
 }
 
 func StopIO(fd int) error {
@@ -210,11 +258,52 @@ func StopIO(fd int) error {
 }
 
 func Listen(fd int, backlog int) error {
-	return EACCES
+	ent := p2fds[int32(fd)]
+	if ent == nil || ent.sockTCP < 0 {
+		return EBADF
+	}
+	if backlog < 0 {
+		backlog = 0
+	}
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2SockStartRet[0])), 32)
+	p2TCPStartListen(ent.sockTCP, uint64(backlog), unsafe.Pointer(&ret[0]))
+	if e := p2SockResultErrno(ret, 1); e != 0 {
+		return e
+	}
+	p2TCPFinishListen(ent.sockTCP, unsafe.Pointer(&ret[0]))
+	if e := p2SockResultErrno(ret, 1); e != 0 {
+		return e
+	}
+	// Register listener with the runtime netpoller (socket handle;
+	// the poller subscribes per arm).
+	netpollRegisterListener(uintptr(fd), ent.sockTCP)
+	return nil
 }
 
 func Accept(fd int) (int, Sockaddr, error) {
-	return 0, nil, EACCES
+	ent := p2fds[int32(fd)]
+	if ent == nil || ent.sockTCP < 0 {
+		return 0, nil, EBADF
+	}
+	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2SockFinishRet[0])), 48)
+	p2TCPAccept(ent.sockTCP, unsafe.Pointer(&ret[0]))
+	if ret[0] != 0 && ret[4] == 16 {
+		// Listener closed (kill switch / shutdown). ENOTCONN is
+		// non-temporary and not poll-retried, so http.Serve exits.
+		return 0, nil, ENOTCONN
+	}
+	if e := p2SockResultErrno(ret, 4); e != 0 {
+		return 0, nil, e
+	}
+	accSock := int32(p2U32(ret, 4))
+	inH := int32(p2U32(ret, 8))
+	outH := int32(p2U32(ret, 12))
+	nfd := p2NextFD
+	p2NextFD++
+	p2fds[nfd] = &p2fdEnt{desc: -2, dirStream: -1, sockTCP: accSock, sockIn: inH, sockOut: outH}
+	netpollRegisterStreams(uintptr(nfd), inH, outH)
+	// wasip1 netFD.accept discards the sockaddr; return nil remote.
+	return int(nfd), nil, nil
 }
 
 func Recvfrom(fd int, p []byte, flags int) (n int, from Sockaddr, err error) {
@@ -267,7 +356,10 @@ func Shutdown(fd int, how int) error {
 	}
 	ret := unsafe.Slice((*byte)(unsafe.Pointer(&p2SockStartRet[0])), 32)
 	p2TCPShutdown(ent.sockTCP, t, unsafe.Pointer(&ret[0]))
-	return p2SockResultErrno(ret, 1)
+	if e := p2SockResultErrno(ret, 1); e != 0 {
+		return e
+	}
+	return nil
 }
 
 // HostLookupIP resolves host through the host broker (wasi ip-name-lookup).

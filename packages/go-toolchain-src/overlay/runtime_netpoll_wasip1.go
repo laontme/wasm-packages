@@ -40,6 +40,10 @@ func npSubscribeInput(handle int32) int32
 func npSubscribeOutput(handle int32) int32
 
 //go:noescape
+//go:wasmimport wasi:sockets/tcp@0.2.0 [method]tcp-socket.subscribe
+func npSubscribeTCP(sock int32) int32
+
+//go:noescape
 //go:wasmimport wasi:io/poll@0.2.9 poll
 func npPoll(list *int32, listLen uint32, ret unsafe.Pointer)
 
@@ -55,6 +59,7 @@ func npPollableDrop(handle int32)
 // (syscall linknames to NetpollRegisterStreams below).
 type npStreams struct {
 	in, out int32
+	poll    int32 // listener subscribe pollable; -1 when unset
 }
 
 var npStreamMap = map[uintptr]npStreams{}
@@ -65,28 +70,51 @@ var npStreamMap = map[uintptr]npStreams{}
 //go:linkname NetpollRegisterStreams
 func NetpollRegisterStreams(fd uintptr, in, out int32) {
 	lock(&npMtx)
-	npStreamMap[fd] = npStreams{in: in, out: out}
+	e := npStreamMap[fd]
+	e.in, e.out = in, out
+	if _, ok := npStreamMap[fd]; !ok {
+		e.poll = -1
+	}
+	npStreamMap[fd] = e
+	unlock(&npMtx)
+}
+
+// NetpollRegisterListener records a listener fd's tcp-socket handle
+// (the poll field) for per-arm subscribe.
+//
+//go:linkname NetpollRegisterListener
+func NetpollRegisterListener(fd uintptr, poll int32) {
+	lock(&npMtx)
+	e, ok := npStreamMap[fd]
+	if !ok {
+		e = npStreams{in: -1, out: -1}
+	}
+	e.poll = poll
+	npStreamMap[fd] = e
 	unlock(&npMtx)
 }
 
 //go:linkname NetpollUnregisterStreams
 func NetpollUnregisterStreams(fd uintptr) {
 	lock(&npMtx)
+	if e, ok := npStreamMap[fd]; ok && e.poll >= 0 {
+		npPollableDrop(e.poll)
+	}
 	delete(npStreamMap, fd)
 	unlock(&npMtx)
 }
 
-func npSocketStreams(fd uintptr) (in int32, out int32, ok bool) {
+func npSocketStreams(fd uintptr) (in int32, out int32, poll int32, ok bool) {
 	lock(&npMtx)
 	s, ok := npStreamMap[fd]
 	unlock(&npMtx)
-	return s.in, s.out, ok
+	return s.in, s.out, s.poll, ok
 }
 
 func netpollinit() {}
 
 func netpollIsPollDescriptor(fd uintptr) bool {
-	_, _, ok := npSocketStreams(fd)
+	_, _, _, ok := npSocketStreams(fd)
 	return ok
 }
 
@@ -101,7 +129,7 @@ func netpollopen(fd uintptr, pd *pollDesc) int32 {
 }
 
 func netpollarm(pd *pollDesc, mode int) {
-	in, out, ok := npSocketStreams(pd.fd)
+	in, out, pollH, ok := npSocketStreams(pd.fd)
 	if !ok {
 		return
 	}
@@ -118,7 +146,11 @@ func netpollarm(pd *pollDesc, mode int) {
 	}
 	unlock(&npMtx)
 	var handle int32
-	if mode == 'r' {
+	if mode == 'r' && in < 0 && pollH >= 0 {
+		// Listener fd: pollH holds the tcp-socket handle; subscribe
+		// fresh per arm (pollables are dropped on disarm).
+		handle = npSubscribeTCP(pollH)
+	} else if mode == 'r' {
 		if in < 0 {
 			return
 		}
