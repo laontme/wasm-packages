@@ -27,8 +27,9 @@ config = json.loads(read(manifest["config"]))
 assert (config["os"], config["architecture"]) == ("wasip2", "wasm")
 assert "emmuxLimits" not in config, "limits belong in emmux.json, not config"
 assert "components" not in config, "per-layer metadata is not part of the package format"
-assert len(manifest["layers"]) == len(tools) + 2, manifest["layers"]
+assert len(manifest["layers"]) == len(tools) + 3, manifest["layers"]
 assert [l["mediaType"] for l in manifest["layers"][len(tools):]] == [
+    "application/vnd.oci.image.layer.v1.tar+gzip",
     "application/vnd.oci.image.layer.v1.tar+gzip",
     "application/vnd.emmux.manifest.v1+json",
 ]
