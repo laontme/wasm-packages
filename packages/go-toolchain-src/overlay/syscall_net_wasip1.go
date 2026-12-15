@@ -29,9 +29,10 @@ type sdflags = uint32
 // guest stack.
 
 // err payload offsets in result ret buffers (canonical ABI alignment):
-//   result<own<T>, error-code>: handle/err at 4
-//   result<_, error-code>:      err at 1
-//   result<option<ip-address>, error-code>: option disc at 2, variant disc at 4
+//
+//	result<own<T>, error-code>: handle/err at 4
+//	result<_, error-code>:      err at 1
+//	result<option<ip-address>, error-code>: option disc at 2, variant disc at 4
 var (
 	p2SockCreateRet      [4]uint64
 	p2SockStartRet       [4]uint64

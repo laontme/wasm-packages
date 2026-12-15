@@ -64,6 +64,7 @@
             commands = [ "go" "compile" "link" "vet" "asm" "gofmt" ];
             assetLayers = [
               { path = "/share/goroot.tar.gz"; mediaType = "application/vnd.oci.image.layer.v1.tar+gzip"; }
+              { path = "/share/stdcache.tar.gz"; mediaType = "application/vnd.oci.image.layer.v1.tar+gzip"; }
               { path = "/share/emmux.json"; mediaType = "application/vnd.emmux.manifest.v1+json"; }
             ];
           };

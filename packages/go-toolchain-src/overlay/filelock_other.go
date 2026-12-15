@@ -6,8 +6,6 @@
 
 package filelock
 
-
-
 type lockType int8
 
 const (

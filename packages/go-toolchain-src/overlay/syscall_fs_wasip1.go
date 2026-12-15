@@ -8,9 +8,9 @@ package syscall
 
 import (
 	"internal/stringslite"
-	"sync"
 	"runtime"
 	"structs"
+	"sync"
 	"unsafe"
 )
 

@@ -39,9 +39,13 @@ func Unlinkat(dirfd int, path string, flags int) error {
 	}
 }
 
-func path_unlink_file(fd int32, path *byte, pathLen size) syscall.Errno { return syscall.P2UnlinkAt(fd, path, pathLen) }
+func path_unlink_file(fd int32, path *byte, pathLen size) syscall.Errno {
+	return syscall.P2UnlinkAt(fd, path, pathLen)
+}
 
-func path_remove_directory(fd int32, path *byte, pathLen size) syscall.Errno { return syscall.P2RemoveDirAt(fd, path, pathLen) }
+func path_remove_directory(fd int32, path *byte, pathLen size) syscall.Errno {
+	return syscall.P2RemoveDirAt(fd, path, pathLen)
+}
 
 func Openat(dirfd int, path string, flags int, perm uint32) (int, error) {
 	return syscall.Openat(dirfd, path, flags, perm)
@@ -61,7 +65,9 @@ func Fstatat(dirfd int, path string, stat *syscall.Stat_t, flags int) error {
 	))
 }
 
-func path_filestat_get(fd int32, flags uint32, path *byte, pathLen size, buf unsafe.Pointer) syscall.Errno { return syscall.P2StatAt(fd, flags, path, pathLen, buf) }
+func path_filestat_get(fd int32, flags uint32, path *byte, pathLen size, buf unsafe.Pointer) syscall.Errno {
+	return syscall.P2StatAt(fd, flags, path, pathLen, buf)
+}
 
 func Readlinkat(dirfd int, path string, buf []byte) (int, error) {
 	var nwritten size
@@ -80,7 +86,9 @@ type (
 	size = uint32
 )
 
-func path_readlink(fd int32, path *byte, pathLen size, buf *byte, bufLen size, nwritten *size) syscall.Errno { return syscall.P2ReadlinkAt(fd, path, pathLen, buf, bufLen, nwritten) }
+func path_readlink(fd int32, path *byte, pathLen size, buf *byte, bufLen size, nwritten *size) syscall.Errno {
+	return syscall.P2ReadlinkAt(fd, path, pathLen, buf, bufLen, nwritten)
+}
 
 func Mkdirat(dirfd int, path string, mode uint32) error {
 	if path == "" {
@@ -93,7 +101,9 @@ func Mkdirat(dirfd int, path string, mode uint32) error {
 	))
 }
 
-func path_create_directory(fd int32, path *byte, pathLen size) syscall.Errno { return syscall.P2MkdirAt(fd, path, pathLen) }
+func path_create_directory(fd int32, path *byte, pathLen size) syscall.Errno {
+	return syscall.P2MkdirAt(fd, path, pathLen)
+}
 
 func Fchmodat(dirfd int, path string, mode uint32, flags int) error {
 	// WASI preview 1 doesn't support changing file modes.
@@ -119,7 +129,9 @@ func Renameat(olddirfd int, oldpath string, newdirfd int, newpath string) error 
 	))
 }
 
-func path_rename(oldFd int32, oldPath *byte, oldPathLen size, newFd int32, newPath *byte, newPathLen size) syscall.Errno { return syscall.P2RenameAt(oldFd, oldPath, oldPathLen, newFd, newPath, newPathLen) }
+func path_rename(oldFd int32, oldPath *byte, oldPathLen size, newFd int32, newPath *byte, newPathLen size) syscall.Errno {
+	return syscall.P2RenameAt(oldFd, oldPath, oldPathLen, newFd, newPath, newPathLen)
+}
 
 func Linkat(olddirfd int, oldpath string, newdirfd int, newpath string, flag int) error {
 	if oldpath == "" || newpath == "" {
@@ -136,7 +148,9 @@ func Linkat(olddirfd int, oldpath string, newdirfd int, newpath string, flag int
 	))
 }
 
-func path_link(oldFd int32, oldFlags uint32, oldPath *byte, oldPathLen size, newFd int32, newPath *byte, newPathLen size) syscall.Errno { return syscall.P2LinkAt(oldFd, oldFlags, oldPath, oldPathLen, newFd, newPath, newPathLen) }
+func path_link(oldFd int32, oldFlags uint32, oldPath *byte, oldPathLen size, newFd int32, newPath *byte, newPathLen size) syscall.Errno {
+	return syscall.P2LinkAt(oldFd, oldFlags, oldPath, oldPathLen, newFd, newPath, newPathLen)
+}
 
 func Symlinkat(oldpath string, newdirfd int, newpath string) error {
 	if oldpath == "" || newpath == "" {
@@ -151,7 +165,9 @@ func Symlinkat(oldpath string, newdirfd int, newpath string) error {
 	))
 }
 
-func path_symlink(oldPath *byte, oldPathLen size, fd int32, newPath *byte, newPathLen size) syscall.Errno { return syscall.P2SymlinkAt(oldPath, oldPathLen, fd, newPath, newPathLen) }
+func path_symlink(oldPath *byte, oldPathLen size, fd int32, newPath *byte, newPathLen size) syscall.Errno {
+	return syscall.P2SymlinkAt(oldPath, oldPathLen, fd, newPath, newPathLen)
+}
 
 func errnoErr(errno syscall.Errno) error {
 	if errno == 0 {

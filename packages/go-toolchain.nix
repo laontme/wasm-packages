@@ -68,11 +68,17 @@ pkgs.stdenv.mkDerivation {
       ${src}/overlay-guest.json.tmpl > goroot-tree/overlay.json
     cp ${src}/world.wit goroot-tree/world.wit
     tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -czf goroot.tar.gz -C goroot-tree .
+    # Prebuilt wasip1 stdlib build cache (host-produced with the exact
+    # guest overlay/flags; Go cache action IDs are path-free and
+    # toolID is the release version, so entries hit in-guest —
+    # TestStdCacheTransplant: 0 compiles/16s vs 370 compiles/5m17s cold).
+    GOCACHE="$TMPDIR/stdcache" GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOPROXY=off go build -overlay=overlay.json std
+    tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -czf stdcache.tar.gz -C $TMPDIR/stdcache .
     # Developer manifest (emmux.json): commands/mounts/limits. Layer
-    # indices for mounts count tar asset layers only (0 = goroot).
+    # indices for mounts count tar asset layers only (0 = goroot, 1 = stdcache).
     mkdir -p manifest-src
     cat > manifest-src/emmux.json <<'JSON'
-{"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4,"gofmt":5},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"}],"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":2147483648},"network":{"egress":["proxy.golang.org:443","sum.golang.org:443","storage.googleapis.com:443"]}}
+{"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4,"gofmt":5},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"},{"guestPath":"/stdcache","layer":1,"mode":"ro"}],"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":2147483648},"network":{"egress":["proxy.golang.org:443","sum.golang.org:443","storage.googleapis.com:443"]}}
 JSON
   '';
 
@@ -82,6 +88,7 @@ JSON
       cp $tool.component.wasm $out/bin/$tool.wasm
     done
     cp goroot.tar.gz $out/share/goroot.tar.gz
+    cp stdcache.tar.gz $out/share/stdcache.tar.gz
     cp manifest-src/emmux.json $out/share/emmux.json
     if [ -f "$(go env GOROOT)/LICENSE" ]; then
       cp "$(go env GOROOT)/LICENSE" $out/share/licenses/go/LICENSE

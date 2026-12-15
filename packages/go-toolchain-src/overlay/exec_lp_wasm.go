@@ -64,7 +64,6 @@ func lookPath(file string) (string, error) {
 	return "", &Error{file, ErrNotFound}
 }
 
-
 // lookExtensions is a no-op on non-Windows platforms.
 func lookExtensions(path, dir string) (string, error) {
 	return path, nil
