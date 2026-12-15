@@ -21,6 +21,10 @@ in pkgs.stdenv.mkDerivation {
     cp $TMPDIR/wasm-tools-${version}-wasm32-wasip1/wasm-tools.wasm $out/bin/wasm-tools.wasm
     cp $TMPDIR/wasm-tools-${version}-wasm32-wasip1/LICENSE-MIT $out/share/licenses/wasm-tools/
     cp $TMPDIR/wasm-tools-${version}-wasm32-wasip1/LICENSE-APACHE $out/share/licenses/wasm-tools/
+    mkdir -p $out/share
+    cat > $out/share/emmux.json <<'JSON'
+{"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096}}
+JSON
   '';
 
   meta = {

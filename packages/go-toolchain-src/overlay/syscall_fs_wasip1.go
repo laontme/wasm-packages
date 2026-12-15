@@ -8,6 +8,7 @@ package syscall
 
 import (
 	"internal/stringslite"
+	"sync"
 	"runtime"
 	"structs"
 	"unsafe"
@@ -205,7 +206,7 @@ func fd_close(fd int32) Errno {
 	if fd < 3 {
 		return 0
 	}
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -218,11 +219,11 @@ func fd_close(fd int32) Errno {
 		}
 		p2TCPDrop(ent.sockTCP)
 		netpollUnregisterStreams(uintptr(fd))
-		delete(p2fds, fd)
+		p2DelEnt(fd)
 		return 0
 	}
 	if ent.desc < 0 {
-		delete(p2fds, fd)
+		p2DelEnt(fd)
 		return 0
 	}
 	if ent.pipe != nil {
@@ -231,20 +232,20 @@ func fd_close(fd int32) Errno {
 		} else {
 			ent.pipe.rClosed = true
 		}
-		delete(p2fds, fd)
+		p2DelEnt(fd)
 		return 0
 	}
 	if ent.dirStream >= 0 {
 		p2DirStreamDrop(ent.dirStream)
 	}
 	p2DescDrop(ent.desc)
-	delete(p2fds, fd)
+	p2DelEnt(fd)
 	return 0
 }
 
 // https://github.com/WebAssembly/WASI/blob/a2b96e81c0586125cc4dc79a5be0b78d9a059925/legacy/preview1/docs.md#-fd_filestat_set_sizefd-fd-size-filesize---result-errno
 func fd_filestat_set_size(fd int32, set_size filesize) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -255,7 +256,7 @@ func fd_filestat_set_size(fd int32, set_size filesize) Errno {
 
 // https://github.com/WebAssembly/WASI/blob/a2b96e81c0586125cc4dc79a5be0b78d9a059925/legacy/preview1/docs.md#-fd_preadfd-fd-iovs-iovec_array-offset-filesize---resultsize-errno
 func fd_pread(fd int32, iovs *iovec, iovsLen size, offset filesize, nread *size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -267,7 +268,7 @@ func fd_pread(fd int32, iovs *iovec, iovsLen size, offset filesize, nread *size)
 }
 
 func fd_pwrite(fd int32, iovs *iovec, iovsLen size, offset filesize, nwritten *size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -286,7 +287,7 @@ func fd_read(fd int32, iovs *iovec, iovsLen size, nread *size) Errno {
 	if fd == 0 {
 		return p2StdinReadInto(iovs, iovsLen, nread)
 	}
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -332,7 +333,7 @@ func fd_read(fd int32, iovs *iovec, iovsLen size, nread *size) Errno {
 }
 
 func fd_readdir(fd int32, buf *byte, bufLen size, cookie dircookie, nwritten *size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil || ent.desc < 0 {
 		return EBADF
 	}
@@ -349,7 +350,7 @@ func fd_readdir(fd int32, buf *byte, bufLen size, cookie dircookie, nwritten *si
 }
 
 func fd_seek(fd int32, offset filedelta, whence uint32, newoffset *filesize) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -389,12 +390,12 @@ func fd_filestat_get(fd int32, buf unsafe.Pointer) Errno {
 		st.Mode = 0600
 		return 0
 	}
-	if ent0 := p2fds[fd]; ent0 != nil && ent0.desc < 0 {
+	if ent0 := p2Ent(fd); ent0 != nil && ent0.desc < 0 {
 		st.Filetype = FILETYPE_CHARACTER_DEVICE
 		st.Mode = 0600
 		return 0
 	}
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -439,7 +440,7 @@ func fd_write(fd int32, iovs *iovec, iovsLen size, nwritten *size) Errno {
 		}
 		h = p2StderrHandle
 	default:
-		ent := p2fds[fd]
+		ent := p2Ent(fd)
 		if ent == nil {
 			return EBADF
 		}
@@ -542,10 +543,35 @@ type p2fdEnt struct {
 var p2fds = map[int32]*p2fdEnt{}
 var p2NextFD int32 = 3
 
+// p2fdMu guards p2fds/p2NextFD: the compiler frontend opens files from
+// parallel goroutines, and unlocked concurrent map access fatalthrows
+// ("concurrent map read and map write") in the wasm guest.
+var p2fdMu sync.Mutex
+
+func p2Ent(fd int32) *p2fdEnt {
+	p2fdMu.Lock()
+	defer p2fdMu.Unlock()
+	return p2fds[fd]
+}
+
+func p2SetEnt(fd int32, ent *p2fdEnt) {
+	p2fdMu.Lock()
+	p2fds[fd] = ent
+	p2fdMu.Unlock()
+}
+
+func p2DelEnt(fd int32) {
+	p2fdMu.Lock()
+	delete(p2fds, fd)
+	p2fdMu.Unlock()
+}
+
 func p2AllocFD(desc int32) int32 {
+	p2fdMu.Lock()
 	fd := p2NextFD
 	p2NextFD++
 	p2fds[fd] = &p2fdEnt{desc: desc, dirStream: -1, sockTCP: -1, sockIn: -1, sockOut: -1}
+	p2fdMu.Unlock()
 	return fd
 }
 
@@ -975,10 +1001,10 @@ func p2StartProcess(argv0 string, argv []string, attr *ProcAttr) (int, uintptr, 
 		return -1
 	}
 	if fd0 := getFD(0); fd0 >= 3 {
-		if ent := p2fds[int32(fd0)]; ent != nil && ent.pipe != nil {
+		if ent := p2Ent(int32(fd0)); ent != nil && ent.pipe != nil {
 			stdin = append([]byte(nil), ent.pipe.buf...)
 			ent.pipe.buf = ent.pipe.buf[:0]
-		} else if ent := p2fds[int32(fd0)]; ent != nil && ent.desc >= 0 {
+		} else if ent := p2Ent(int32(fd0)); ent != nil && ent.desc >= 0 {
 			// regular file: read from current offset via descriptor read
 			var buf [8192]byte
 			nr := size(0)
@@ -1061,7 +1087,7 @@ func p2Wait4(pid int, wstatus *WaitStatus, options int, rusage *Rusage) (int, er
 }
 
 func fd_sync(fd int32) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1071,7 +1097,7 @@ func fd_sync(fd int32) Errno {
 }
 
 func path_create_directory(fd int32, path *byte, pathLen size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1081,7 +1107,7 @@ func path_create_directory(fd int32, path *byte, pathLen size) Errno {
 }
 
 func path_filestat_get(fd int32, flags lookupflags, path *byte, pathLen size, buf unsafe.Pointer) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1100,7 +1126,7 @@ func path_filestat_get(fd int32, flags lookupflags, path *byte, pathLen size, bu
 }
 
 func path_filestat_set_times(fd int32, flags lookupflags, path *byte, pathLen size, atim timestamp, mtim timestamp, fstflags fstflags) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1112,8 +1138,8 @@ func path_filestat_set_times(fd int32, flags lookupflags, path *byte, pathLen si
 }
 
 func path_link(oldFd int32, oldFlags lookupflags, oldPath *byte, oldPathLen size, newFd int32, newPath *byte, newPathLen size) Errno {
-	oent := p2fds[oldFd]
-	nent := p2fds[newFd]
+	oent := p2Ent(oldFd)
+	nent := p2Ent(newFd)
 	if oent == nil || nent == nil {
 		return EBADF
 	}
@@ -1123,7 +1149,7 @@ func path_link(oldFd int32, oldFlags lookupflags, oldPath *byte, oldPathLen size
 }
 
 func path_readlink(fd int32, path *byte, pathLen size, buf *byte, bufLen size, nwritten *size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1140,7 +1166,7 @@ func path_readlink(fd int32, path *byte, pathLen size, buf *byte, bufLen size, n
 }
 
 func path_remove_directory(fd int32, path *byte, pathLen size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1150,8 +1176,8 @@ func path_remove_directory(fd int32, path *byte, pathLen size) Errno {
 }
 
 func path_rename(oldFd int32, oldPath *byte, oldPathLen size, newFd int32, newPath *byte, newPathLen size) Errno {
-	oent := p2fds[oldFd]
-	nent := p2fds[newFd]
+	oent := p2Ent(oldFd)
+	nent := p2Ent(newFd)
 	if oent == nil || nent == nil {
 		return EBADF
 	}
@@ -1161,7 +1187,7 @@ func path_rename(oldFd int32, oldPath *byte, oldPathLen size, newFd int32, newPa
 }
 
 func path_symlink(oldPath *byte, oldPathLen size, fd int32, newPath *byte, newPathLen size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1171,7 +1197,7 @@ func path_symlink(oldPath *byte, oldPathLen size, fd int32, newPath *byte, newPa
 }
 
 func path_unlink_file(fd int32, path *byte, pathLen size) Errno {
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1181,7 +1207,7 @@ func path_unlink_file(fd int32, path *byte, pathLen size) Errno {
 }
 
 func path_open(rootFD int32, dirflags lookupflags, path *byte, pathLen size, oflags oflags, fsRightsBase rights, fsRightsInheriting rights, fsFlags fdflags, fd *int32) Errno {
-	rent := p2fds[rootFD]
+	rent := p2Ent(rootFD)
 	if rent == nil {
 		if rootFD < 0 {
 			return ENOENT
@@ -1205,7 +1231,7 @@ func path_open(rootFD int32, dirflags lookupflags, path *byte, pathLen size, ofl
 	}
 	nfd := p2AllocFD(int32(p2U32(ret[:], 4)))
 	if fsFlags&FDFLAG_APPEND != 0 {
-		p2fds[nfd].append = true
+		p2Ent(nfd).append = true
 	}
 	*fd = nfd
 	return 0
@@ -1242,7 +1268,7 @@ func fd_fdstat_get(fd int32, buf *fdstat) Errno {
 		buf.filetype = FILETYPE_CHARACTER_DEVICE
 		return 0
 	}
-	ent := p2fds[fd]
+	ent := p2Ent(fd)
 	if ent == nil {
 		return EBADF
 	}
@@ -1916,9 +1942,9 @@ func Pipe(fd []int) error {
 	pp := &p2pipe{}
 	r := p2AllocFD(-1)
 	w := p2AllocFD(-1)
-	p2fds[r].pipe = pp
-	p2fds[w].pipe = pp
-	p2fds[w].pipeWrite = true
+	p2Ent(r).pipe = pp
+	p2Ent(w).pipe = pp
+	p2Ent(w).pipeWrite = true
 	fd[0] = int(r)
 	fd[1] = int(w)
 	return nil

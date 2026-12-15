@@ -170,7 +170,7 @@ func Socket(family, sotype, proto int) (fd int, err error) {
 	handle := int32(p2U32(ret, 4))
 	fd32 := p2NextFD
 	p2NextFD++
-	p2fds[fd32] = &p2fdEnt{desc: -2, dirStream: -1, sockTCP: handle, sockIn: -1, sockOut: -1}
+	p2SetEnt(fd32, &p2fdEnt{desc: -2, dirStream: -1, sockTCP: handle, sockIn: -1, sockOut: -1})
 	return int(fd32), nil
 }
 
@@ -196,7 +196,7 @@ func encodeSockaddr(sa Sockaddr) (disc, port uint32, x [10]uint32, err error) {
 }
 
 func Connect(fd int, sa Sockaddr) error {
-	ent := p2fds[int32(fd)]
+	ent := p2Ent(int32(fd))
 	if ent == nil || ent.sockTCP < 0 {
 		return EBADF
 	}
@@ -233,7 +233,7 @@ func netpollUnregisterStreams(fd uintptr)
 func netpollRegisterListener(fd uintptr, poll int32)
 
 func Bind(fd int, sa Sockaddr) error {
-	ent := p2fds[int32(fd)]
+	ent := p2Ent(int32(fd))
 	if ent == nil || ent.sockTCP < 0 {
 		return EBADF
 	}
@@ -258,7 +258,7 @@ func StopIO(fd int) error {
 }
 
 func Listen(fd int, backlog int) error {
-	ent := p2fds[int32(fd)]
+	ent := p2Ent(int32(fd))
 	if ent == nil || ent.sockTCP < 0 {
 		return EBADF
 	}
@@ -281,7 +281,7 @@ func Listen(fd int, backlog int) error {
 }
 
 func Accept(fd int) (int, Sockaddr, error) {
-	ent := p2fds[int32(fd)]
+	ent := p2Ent(int32(fd))
 	if ent == nil || ent.sockTCP < 0 {
 		return 0, nil, EBADF
 	}
@@ -300,7 +300,7 @@ func Accept(fd int) (int, Sockaddr, error) {
 	outH := int32(p2U32(ret, 12))
 	nfd := p2NextFD
 	p2NextFD++
-	p2fds[nfd] = &p2fdEnt{desc: -2, dirStream: -1, sockTCP: accSock, sockIn: inH, sockOut: outH}
+	p2SetEnt(nfd, &p2fdEnt{desc: -2, dirStream: -1, sockTCP: accSock, sockIn: inH, sockOut: outH})
 	netpollRegisterStreams(uintptr(nfd), inH, outH)
 	// wasip1 netFD.accept discards the sockaddr; return nil remote.
 	return int(nfd), nil, nil
@@ -341,7 +341,7 @@ func SetWriteDeadline(fd int, t int64) error {
 }
 
 func Shutdown(fd int, how int) error {
-	ent := p2fds[int32(fd)]
+	ent := p2Ent(int32(fd))
 	if ent == nil || ent.sockTCP < 0 {
 		return EBADF
 	}

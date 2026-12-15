@@ -78,6 +78,9 @@
             package = wasm-tools;
             name = "wasm-tools";
             entrypoint = "/bin/wasm-tools.wasm";
+            assetLayers = [
+              { path = "/share/emmux.json"; mediaType = "application/vnd.emmux.manifest.v1+json"; }
+            ];
           };
         });
       checks = eachSystem (system:
