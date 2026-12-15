@@ -7,7 +7,7 @@ pkgs.stdenv.mkDerivation {
   pname = "go-toolchain";
   version = go.version;
 
-  nativeBuildInputs = [ go pkgs.wasm-tools ];
+  nativeBuildInputs = [ go pkgs.jq ];
 
   dontUnpack = true;
 
@@ -16,11 +16,22 @@ pkgs.stdenv.mkDerivation {
     export GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOPROXY=off
     GOROOT=$(go env GOROOT)
     sed -e "s|GOROOT|$GOROOT|g" -e "s|OVERLAYDIR|${src}/overlay|g" ${src}/overlay.json.tmpl > overlay.json
-    for tool in go compile link vet asm gofmt; do
-      go build -buildmode=c-shared -overlay=overlay.json -o $tool.core.wasm cmd/$tool
-      wasm-tools component embed ${src}/world.wit -w root:component/root $tool.core.wasm -o embedded.wasm
-      wasm-tools component new embedded.wasm -o $tool.component.wasm
+    # Fixed-world P2 emission (see link/README.md): build a patched
+    # host linker from the forked cmd/link sources (link/), then let
+    # the linker itself emit P2 components (-ldflags=-component) --
+    # no wasm-tools in the loop. The link guest additionally compiles
+    # the patched sources in (merged overlay), so it can emit
+    # components itself in-guest.
+    jq -n --arg goroot "$GOROOT" --arg src "${src}" '{Replace: {($goroot + "/src/cmd/link/internal/ld/main.go"): ($src + "/link/ld/main.go"), ($goroot + "/src/cmd/link/internal/wasm/asm.go"): ($src + "/link/wasm/asm.go"), ($goroot + "/src/cmd/link/internal/wasm/component.go"): ($src + "/link/wasm/component.go")}}' > linkoverlay.json
+    jq -s '{Replace: (.[0].Replace + .[1].Replace)}' overlay.json linkoverlay.json > merged-overlay.json
+    mkdir -p $TMPDIR/patchedlink
+    (unset GOOS GOARCH; go build -overlay=linkoverlay.json -o $TMPDIR/patchedlink/link cmd/link)
+    printf '#!/bin/sh\ntool=$1; shift\ncase "$tool" in */link) exec %s/patchedlink/link "$@";; *) exec "$tool" "$@";; esac\n' "$TMPDIR" > $TMPDIR/toolexec-link
+    chmod +x $TMPDIR/toolexec-link
+    for tool in go compile vet asm gofmt; do
+      go build -buildmode=c-shared -overlay=overlay.json -toolexec=$TMPDIR/toolexec-link -ldflags=-component -o $tool.component.wasm cmd/$tool
     done
+    go build -buildmode=c-shared -overlay=merged-overlay.json -toolexec=$TMPDIR/toolexec-link -ldflags=-component -o link.component.wasm cmd/link
     # GOROOT pack: trimmed source tree the go driver reads at build time.
     # Tool binaries are placeholders: execution resolves through the host
     # proc registry by basename, and cmd/go falls back to -V probes.
