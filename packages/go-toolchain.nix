@@ -61,20 +61,6 @@ pkgs.stdenv.mkDerivation {
     mkdir -p goroot-tree/bin
     : > goroot-tree/bin/gofmt
     chmod +x goroot-tree/bin/gofmt
-    # Legacy wasip1 overlay path (still used by host-built wasip1 flows
-    # and comparison builds during transition): stdlib overlay files +
-    # guest-pathed overlay.json + world.wit.
-    mkdir -p goroot-tree/overlay
-    for f in alg.go exec_lp_wasm.go lookup_wasip1.go net_fake_wasip1.go \
-        os_pipe_wasm.go os_stat_wasip1.go runtime_lock_wasip1.go \
-        runtime_netpoll_wasip1.go runtime_os_wasip1.go syscall_fs_wasip1.go \
-        syscall_net_wasip1.go syscall_os_wasip1.go syscall_wasip1.go \
-        unix_at_wasip1.go unix_utimes_wasip1.go; do
-      cp ${src}/overlay/$f goroot-tree/overlay/$f
-    done
-    sed -e 's|GOROOT|/goroot|g' -e 's|OVERLAYDIR|/goroot/overlay|g' \
-      ${src}/overlay-guest.json.tmpl > goroot-tree/overlay.json
-    cp ${src}/world.wit goroot-tree/world.wit
     tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -czf goroot.tar.gz -C goroot-tree .
     # Developer manifest (emmux.json): commands/mounts/limits. Layer
     # indices for mounts count tar asset layers only (0 = goroot, 1 = stdcache).
