@@ -1183,6 +1183,9 @@ func path_unlink_file(fd int32, path *byte, pathLen size) Errno {
 func path_open(rootFD int32, dirflags lookupflags, path *byte, pathLen size, oflags oflags, fsRightsBase rights, fsRightsInheriting rights, fsFlags fdflags, fd *int32) Errno {
 	rent := p2fds[rootFD]
 	if rent == nil {
+		if rootFD < 0 {
+			return ENOENT
+		}
 		return EBADF
 	}
 	var descFlags uint32 = 1 << 5 // mutate-directory (host enforces mount rights)
@@ -1622,6 +1625,9 @@ func Stat(path string, st *Stat_t) error {
 		return EINVAL
 	}
 	dirFd, pathPtr, pathLen := preparePath(path)
+	if dirFd < 0 {
+		return ENOENT
+	}
 	errno := path_filestat_get(dirFd, LOOKUP_SYMLINK_FOLLOW, pathPtr, pathLen, unsafe.Pointer(st))
 	setDefaultMode(st)
 	return errnoErr(errno)
@@ -1632,6 +1638,9 @@ func Lstat(path string, st *Stat_t) error {
 		return EINVAL
 	}
 	dirFd, pathPtr, pathLen := preparePath(path)
+	if dirFd < 0 {
+		return ENOENT
+	}
 	errno := path_filestat_get(dirFd, 0, pathPtr, pathLen, unsafe.Pointer(st))
 	setDefaultMode(st)
 	return errnoErr(errno)

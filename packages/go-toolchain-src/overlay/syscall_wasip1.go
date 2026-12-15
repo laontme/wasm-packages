@@ -382,11 +382,13 @@ func Getppid() int {
 }
 
 func Gettimeofday(tv *Timeval) error {
-	var time timestamp
-	if errno := clock_time_get(clockRealtime, 1e3, &time); errno != 0 {
-		return errno
+	var dt struct {
+		sec  uint64
+		nsec uint32
+		_    uint32
 	}
-	tv.setTimestamp(time)
+	p2WallNow(unsafe.Pointer(&dt))
+	tv.setTimestamp(timestamp(dt.sec)*1e9 + timestamp(dt.nsec))
 	return nil
 }
 
@@ -463,9 +465,9 @@ const (
 	clockThreadCPUTimeID
 )
 
-//go:wasmimport wasi_snapshot_preview1 clock_time_get
 //go:noescape
-func clock_time_get(id clockid, precision timestamp, time *timestamp) Errno
+//go:wasmimport wasi:clocks/wall-clock@0.2.9 now
+func p2WallNow(ret unsafe.Pointer)
 
 func SetNonblock(fd int, nonblocking bool) error {
 	flags, err := fd_fdstat_get_flags(fd)
