@@ -38,8 +38,9 @@
           bc = stripWasm (cross.callPackage ./packages/bc.nix { upstream = pkgs.bc; });
           jq = stripWasm (cross.callPackage ./packages/jq.nix { upstream = pkgs.jq; });
           go-toolchain = stripWasm (import ./packages/go-toolchain.nix { inherit pkgs; });
+          wasm-tools = stripWasm (import ./packages/wasm-tools.nix { inherit pkgs; });
         in {
-          inherit jq ripgrep coreutils python findutils grep sed goawk bc anydoc go-toolchain;
+          inherit jq ripgrep coreutils python findutils grep sed goawk bc anydoc go-toolchain wasm-tools;
           default = jq;
           anydoc-oci = import ./lib/oci.nix { inherit pkgs; package = anydoc; name = "anydoc"; wasi = "wasip2"; entrypoint = "/bin/anydoc.wasm"; };
           goawk-oci = import ./lib/oci.nix { inherit pkgs; package = goawk; name = "goawk"; commands = [ "goawk" "awk" ]; entrypoint = "/bin/goawk.wasm"; };
@@ -71,6 +72,12 @@
             package = jq;
             name = "jq";
             entrypoint = "/bin/jq.wasm";
+          };
+          wasm-tools-oci = import ./lib/oci.nix {
+            inherit pkgs;
+            package = wasm-tools;
+            name = "wasm-tools";
+            entrypoint = "/bin/wasm-tools.wasm";
           };
         });
       checks = eachSystem (system:
