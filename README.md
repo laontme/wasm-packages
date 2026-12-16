@@ -17,7 +17,7 @@ as CNCF Wasm OCI artifacts to GHCR.
 | GoAWK | 1.32.0 | Preview 1 | `goawk`, `awk` | `ghcr.io/laontme/wasm-packages/goawk:1.32.0` |
 | GNU bc | 1.08.2 | Preview 1 | `bc` | `ghcr.io/laontme/wasm-packages/bc:1.08.2` |
 | Anydoc | 0.2.4 | Preview 2 | `anydoc` | Local build; not yet published |
-| Go toolchain | 1.27.1 | Preview 2 | `go`, `compile`, `link`, `vet`, `asm` | Local build; not yet published |
+| Go toolchain | 1.27.1 | Preview 2 | `go`, `compile`, `go-link`, `vet`, `asm`, `gofmt` | `ghcr.io/laontme/wasm-packages/go-toolchain:1.27.1` |
 
 The Go toolchain package is multi-module: one OCI layer per command, in
 annotation order (`go,compile,link,vet,asm`), config `layerDigests` aligned,
@@ -102,7 +102,7 @@ plus OCI content and command metadata.
 Pushes, pull requests and manual builds check packages and upload their binaries,
 licenses, command inventories and OCI layouts. After all checks pass, pushes to `main` automatically
 publish the exact checked layouts under version tags and update `latest`.
-The separate manual publish workflow accepts `jq`, `ripgrep`, `coreutils`, `python`, `findutils`, `grep`, `sed`, `goawk`, `bc` or `anydoc`. Local builds never
+The separate manual publish workflow accepts `jq`, `ripgrep`, `coreutils`, `python`, `findutils`, `grep`, `sed`, `goawk`, `bc`, `anydoc` or `go-toolchain`. Local builds never
 publish. GHCR package visibility is managed separately in GitHub.
 
 ## uutils coreutils
