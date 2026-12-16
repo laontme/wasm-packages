@@ -96,10 +96,11 @@ func NetpollRegisterListener(fd uintptr, poll int32) {
 
 //go:linkname NetpollUnregisterStreams
 func NetpollUnregisterStreams(fd uintptr) {
+	// e.poll for listeners holds the tcp-socket handle, NOT a
+	// pollable (per-arm subscriptions are separate handles dropped
+	// on disarm). Dropping it here traps the guest with
+	// "unknown handle for pollable" on every listener close.
 	lock(&npMtx)
-	if e, ok := npStreamMap[fd]; ok && e.poll >= 0 {
-		npPollableDrop(e.poll)
-	}
 	delete(npStreamMap, fd)
 	unlock(&npMtx)
 }
