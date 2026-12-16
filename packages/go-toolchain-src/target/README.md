@@ -6,10 +6,11 @@ against 1.27.4 sources, verified against 1.27.1).
 `src/` mirrors GOROOT `src/` paths. The recipe copies the stock
 tree, then copies everything under `src/` over it. Contents:
 
-- New `*_wasip2.go` stdlib files: the gop2 overlay implementations
-  retagged `wasip1` -> `wasip2` (see `../overlay/` for the wasip1
-  originals), plus stock-derived copies where the wasip1 file is
-  GOOS-generic (mem/tables/rt0/zoneinfo/fd/etc). `runtime/os_wasip2.go`
+- New `*_wasip2.go` stdlib files: the former gop2 overlay
+  implementations retagged `wasip1` -> `wasip2` (overlay mechanism
+  retired 2026-12-16; originals in git history), plus stock-derived
+  copies where the wasip1 file is GOOS-generic (mem/tables/rt0/
+  zoneinfo/fd/etc). `runtime/os_wasip2.go`
   additionally exports `wasi:cli/run@0.2.0#run` calling `main_main`,
   so plain `main()` programs are components with no wrapper file.
 - Registration: `internal/syslist` KnownOS, `internal/platform`
@@ -25,11 +26,13 @@ tree, then copies everything under `src/` over it. Contents:
   c-shared (reactor entry `_initialize` + `wasi:cli/run`).
 - `cmd/link/...`: `-component` flag; `asmb2` buffers the core module
   and wraps it via `wrapComponentCore` (`wasm/component.go`, the
-  fixed-world embedder from experiments/p2-emission/cmd/p2gen);
+  fixed-world embedder originally prototyped as p2gen);
   component emission is default for GOOS=wasip2. `writeExportSec`
   exports `_rt0_wasm_wasip2_lib` as `_initialize` for wasip2.
 - `cmd/go/internal/lockedfile/.../filelock_other.go`: no-op lock
-  (single-threaded guest), from `../overlay/filelock_other.go`.
+  (single-threaded guest; was the overlay version).
+- `FINDINGS.md`: archived agent-4 spike record (shape catalogue,
+  embedder anatomy, trap resolution, wasip2 registration notes).
 
 Rebase per Go release: regenerate from the new stock tree (the
 transformations above are mechanical: retag overlay copies, add
