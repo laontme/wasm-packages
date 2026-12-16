@@ -61,7 +61,7 @@
           go-toolchain-oci = import ./lib/oci.nix {
             inherit pkgs; package = go-toolchain; name = "go-toolchain"; wasi = "wasip2";
             entrypoints = [ "/bin/go.wasm" "/bin/compile.wasm" "/bin/link.wasm" "/bin/vet.wasm" "/bin/asm.wasm" "/bin/gofmt.wasm" ];
-            commands = [ "go" "compile" "link" "vet" "asm" "gofmt" ];
+            commands = [ "go" "compile" "go-link" "vet" "asm" "gofmt" ];
             assetLayers = [
               { path = "/share/goroot.tar.gz"; mediaType = "application/vnd.oci.image.layer.v1.tar+gzip"; }
               { path = "/share/stdcache.tar.gz"; mediaType = "application/vnd.oci.image.layer.v1.tar+gzip"; }
@@ -96,7 +96,7 @@
             touch $out
           '';
           go-toolchain = pkgs.runCommand "go-toolchain-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''
-            python ${./tests/go-toolchain.py} ${packages.go-toolchain-oci} go,compile,link,vet,asm,gofmt
+            python ${./tests/go-toolchain.py} ${packages.go-toolchain-oci} go,compile,go-link,vet,asm,gofmt
             touch $out
           '';
           goawk = pkgs.runCommand "goawk-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''

@@ -66,7 +66,7 @@ pkgs.stdenv.mkDerivation {
     # indices for mounts count tar asset layers only (0 = goroot, 1 = stdcache).
     mkdir -p manifest-src
     cat > manifest-src/emmux.json <<'JSON'
-    {"commands":{"go":0,"compile":1,"link":2,"vet":3,"asm":4,"gofmt":5},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"},{"guestPath":"/stdcache","layer":1,"mode":"ro"}],"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":2147483648},"network":{"egress":["proxy.golang.org:443","sum.golang.org:443","storage.googleapis.com:443"]}}
+    {"commands":{"go":0,"compile":1,"go-link":2,"vet":3,"asm":4,"gofmt":5},"mounts":[{"guestPath":"/goroot","layer":0,"mode":"ro"},{"guestPath":"/stdcache","layer":1,"mode":"ro"}],"limits":{"memoryBytes":3221225472,"timeoutSeconds":3600,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":2147483648},"network":{"egress":["proxy.golang.org:443","sum.golang.org:443","storage.googleapis.com:443"]}}
     JSON
   '';
 
