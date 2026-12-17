@@ -38,9 +38,10 @@
           bc = stripWasm (cross.callPackage ./packages/bc.nix { upstream = pkgs.bc; });
           jq = stripWasm (cross.callPackage ./packages/jq.nix { upstream = pkgs.jq; });
           go-toolchain = stripWasm (import ./packages/go-toolchain.nix { inherit pkgs; });
+          curl = stripWasm (import ./packages/curl.nix { inherit pkgs; toolchainSrc = ./packages/go-toolchain-src; cacert = pkgs.cacert; });
           wasm-tools = stripWasm (import ./packages/wasm-tools.nix { inherit pkgs; });
         in {
-          inherit jq ripgrep coreutils python findutils grep sed goawk bc anydoc go-toolchain wasm-tools;
+          inherit jq ripgrep coreutils python findutils grep sed goawk bc anydoc go-toolchain curl wasm-tools;
           default = jq;
           anydoc-oci = import ./lib/oci.nix { inherit pkgs; package = anydoc; name = "anydoc"; wasi = "wasip2"; entrypoint = "/bin/anydoc.wasm"; };
           goawk-oci = import ./lib/oci.nix { inherit pkgs; package = goawk; name = "goawk"; commands = [ "goawk" "awk" ]; entrypoint = "/bin/goawk.wasm"; };
@@ -67,6 +68,14 @@
               { path = "/share/stdcache.tar.gz"; mediaType = "application/vnd.oci.image.layer.v1.tar+gzip"; }
               { path = "/share/emmux.json"; mediaType = "application/vnd.emmux.manifest.v1+json"; }
             ];
+          };
+          curl-oci = import ./lib/oci.nix {
+            inherit pkgs;
+            package = curl;
+            name = "curl";
+            wasi = "wasip2";
+            entrypoint = "/bin/curl.wasm";
+            commands = [ "curl" "wget" ];
           };
           jq-oci = import ./lib/oci.nix {
             inherit pkgs;
@@ -97,6 +106,13 @@
           '';
           go-toolchain = pkgs.runCommand "go-toolchain-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''
             python ${./tests/go-toolchain.py} ${packages.go-toolchain-oci} go,compile,go-link,vet,asm,gofmt
+            touch $out
+          '';
+          curl = pkgs.runCommand "curl-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.wasm-tools pkgs.python3 ]; } ''
+            export HOME="$TMPDIR"
+            python ${./tests/curl.py} ${packages.curl}/bin/curl.wasm
+            wasm-tools component wit ${packages.curl}/bin/curl.wasm | sed -n 's/^  import \(.*\);$/\1/p' > imports.txt
+            python ${./tests/oci.py} ${packages.curl-oci} ${packages.curl}/bin/curl.wasm wasip2 imports.txt curl,wget
             touch $out
           '';
           goawk = pkgs.runCommand "goawk-check" { nativeBuildInputs = [ pkgs.wasmtime pkgs.python3 ]; } ''
