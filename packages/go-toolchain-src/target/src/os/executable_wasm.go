@@ -8,7 +8,7 @@ package os
 
 import (
 	"errors"
-	"path/filepath"
+	"path"
 	"strings"
 )
 
@@ -20,11 +20,11 @@ import (
 // the telemetry upload sidecar) work inside the sandbox instead of
 // failing with "Executable not implemented for wasip2".
 func executable() (string, error) {
-	if len(args) == 0 || args[0] == "" {
+	if len(Args) == 0 || Args[0] == "" {
 		return "", errors.New("executable: no argv[0]")
 	}
-	p := args[0]
-	if filepath.IsAbs(p) {
+	p := Args[0]
+	if path.IsAbs(p) {
 		return p, nil
 	}
 	if strings.Contains(p, "/") {
@@ -32,20 +32,21 @@ func executable() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(cwd, p), nil
+		return path.Join(cwd, p), nil
 	}
 	// Bare command name: search PATH like the Unix implementation.
-	for _, dir := range filepath.SplitList(Getenv("PATH")) {
+	// (path/filepath cannot be used here: it imports os.)
+	for _, dir := range strings.Split(Getenv("PATH"), ":") {
 		if dir == "" {
 			dir = "."
 		}
-		candidate := filepath.Join(dir, p)
-		if !filepath.IsAbs(candidate) {
+		candidate := path.Join(dir, p)
+		if !path.IsAbs(candidate) {
 			cwd, err := Getwd()
 			if err != nil {
 				return "", err
 			}
-			candidate = filepath.Join(cwd, candidate)
+			candidate = path.Join(cwd, candidate)
 		}
 		if d, err := Stat(candidate); err == nil && !d.IsDir() && d.Mode()&0111 != 0 {
 			return candidate, nil
