@@ -41,10 +41,14 @@ if wasi == "wasip2":
 else:
     assert "component" not in config
 assert "rootfs" not in config
-assert len(manifest["layers"]) == 1
+assert len(manifest["layers"]) >= 1
 layer = manifest["layers"][0]
 assert layer["mediaType"] == "application/wasm"
-assert config["layerDigests"] == [layer["digest"]]
+# Extra layers after the entrypoint are asset layers (emmux.json
+# manifests, tarballs); every layer digest is bound in config.
+for extra in manifest["layers"][1:]:
+    assert extra["mediaType"] != "application/wasm", extra
+assert config["layerDigests"] == [l["digest"] for l in manifest["layers"]]
 wasm = read(layer)
 if manifest["annotations"]["org.opencontainers.image.title"] == "ripgrep":
     assert len(wasm) <= 16 * 1024 * 1024, "ripgrep exceeds Emmux module limit"

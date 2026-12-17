@@ -76,6 +76,9 @@
             wasi = "wasip2";
             entrypoint = "/bin/curl.wasm";
             commands = [ "curl" "wget" ];
+            assetLayers = [
+              { path = "/share/emmux.json"; mediaType = "application/vnd.emmux.manifest.v1+json"; }
+            ];
           };
           jq-oci = import ./lib/oci.nix {
             inherit pkgs;

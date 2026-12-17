@@ -36,8 +36,11 @@ pkgs.stdenv.mkDerivation {
 
   installPhase = ''
     runHook preInstall
-    mkdir -p $out/bin $out/share/licenses/curl
+    mkdir -p $out/bin $out/share/licenses/curl $out/share
     cp curl.wasm $out/bin/curl.wasm
+    cat > $out/share/emmux.json <<'JSON'
+{"limits":{"memoryBytes":268435456,"timeoutSeconds":300,"maxModuleBytes":67108864,"openHandles":4096,"vfsBytes":268435456}}
+JSON
     runHook postInstall
   '';
 
