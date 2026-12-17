@@ -18,6 +18,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	httpauth "github.com/go-git/go-git/v5/plumbing/transport/http"
+	sshtransport "github.com/go-git/go-git/v5/plumbing/transport/ssh"
 )
 
 func prog() string {
@@ -28,7 +29,28 @@ func prog() string {
 	return "git"
 }
 
-func authFor(url string) transport.AuthMethod {
+func authFor(rawurl string) transport.AuthMethod {
+	if ep, err := transport.NewEndpoint(rawurl); err == nil {
+		switch ep.Protocol {
+		case "ssh", "git+ssh", "ssh+git":
+			user := ep.User
+			if user == "" {
+				user = os.Getenv("GIT_SSH_USER")
+			}
+			if user == "" {
+				user = "git"
+			}
+			keyID := os.Getenv("EMMUX_SSH_KEY")
+			if keyID == "" {
+				keyID = "default"
+			}
+			return &sshtransport.PublicKeys{
+				User:                  user,
+				Signer:                &hostSigner{keyID: keyID},
+				HostKeyCallbackHelper: sshtransport.HostKeyCallbackHelper{HostKeyCallback: hostKeyCallback()},
+			}
+		}
+	}
 	user := os.Getenv("GIT_USERNAME")
 	pass := os.Getenv("GIT_PASSWORD")
 	if tok := os.Getenv("GIT_TOKEN"); tok != "" {

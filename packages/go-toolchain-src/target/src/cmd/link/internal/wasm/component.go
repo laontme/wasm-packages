@@ -596,6 +596,9 @@ var compFuncTable = map[string]compFuncInfo{
 	"wasi:filesystem/types@0.2.9\x00[method]descriptor.set-times":       {compClassMem, false},
 	"wasi:filesystem/types@0.2.9\x00[method]descriptor.set-times-at":    {compClassMem, true},
 	"emmux:proc/process@0.1.0\x00spawn":                                 {compClassRealloc, true},
+	"emmux:ssh/agent@0.1.0\x00sign":                                     {compClassRealloc, true},
+	"emmux:ssh/agent@0.1.0\x00public-key":                              {compClassRealloc, true},
+	"emmux:ssh/agent@0.1.0\x00verify-host":                              {compClassRealloc, true},
 }
 
 // compInterfaceOrder: order imports are declared (topological for outer aliases).
@@ -619,6 +622,7 @@ var compInterfaceOrder = []string{
 	"wasi:sockets/tcp-create-socket@0.2.0",
 	"wasi:sockets/ip-name-lookup@0.2.0",
 	"emmux:proc/process@0.1.0",
+	"emmux:ssh/agent@0.1.0",
 }
 
 // compCoreInstanceOrder: order per-interface core instances are built (oracle order).
@@ -641,6 +645,7 @@ var compCoreInstanceOrder = []string{
 	"wasi:sockets/tcp-create-socket@0.2.0",
 	"wasi:sockets/ip-name-lookup@0.2.0",
 	"emmux:proc/process@0.1.0",
+	"emmux:ssh/agent@0.1.0",
 }
 
 // compAliasesAfter: resource/type names aliased (top-level) right after importing
@@ -1156,6 +1161,23 @@ func compBuildInstanceType(module string, used map[string]bool, outer map[string
 		r := b.def(compTResult(compTidx(srE), compPrim(compPString)))
 		f := b.def(compTFunctype([][2]string{{"argv", ""}, {"env", ""}, {"cwd", ""}, {"stdin", ""}}, [][]byte{compTidx(ls), compTidx(lt), compPrim(compPString), compTidx(lu)}, compTidx(r)))
 		b.exportFunc("spawn", f)
+	case "emmux:ssh/agent@0.1.0":
+		lu := b.def(compTList(compPrim(compPU8)))
+		if used["sign"] {
+			r := b.def(compTResult(compTidx(lu), compPrim(compPString)))
+			f := b.def(compTFunctype([][2]string{{"key-id", ""}, {"hash", ""}, {"data", ""}}, [][]byte{compPrim(compPString), compPrim(compPString), compTidx(lu)}, compTidx(r)))
+			b.exportFunc("sign", f)
+		}
+		if used["public-key"] {
+			r := b.def(compTResult(compPrim(compPString), compPrim(compPString)))
+			f := b.def(compTFunctype([][2]string{{"key-id", ""}}, [][]byte{compPrim(compPString)}, compTidx(r)))
+			b.exportFunc("public-key", f)
+		}
+		if used["verify-host"] {
+			r := b.def(compTResult(compPrim(compPString), compPrim(compPString)))
+			f := b.def(compTFunctype([][2]string{{"host-port", ""}, {"key", ""}}, [][]byte{compPrim(compPString), compPrim(compPString)}, compTidx(r)))
+			b.exportFunc("verify-host", f)
+		}
 	default:
 		return nil, fmt.Errorf("no instance-type builder for %s (P2 extends world.go)", module)
 	}
