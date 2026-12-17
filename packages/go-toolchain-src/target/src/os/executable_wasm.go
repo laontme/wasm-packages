@@ -54,8 +54,13 @@ func executable() (string, error) {
 	}
 	// Prefer an explicit placeholder in $GOROOT/bin (the host proc
 	// registry resolves spawns by basename, and exec.LookPath
-	// needs a real file to accept an absolute path).
-	if goroot := Getenv("GOROOT"); goroot != "" {
+	// needs a real file to accept an absolute path). Guest env
+	// does not set GOROOT (cmd/go derives it), and the toolchain
+	// mount lives at /goroot in the sandbox, so try both.
+	for _, goroot := range []string{Getenv("GOROOT"), "/goroot"} {
+		if goroot == "" {
+			continue
+		}
 		candidate := path.Join(goroot, "bin", p)
 		if d, err := Stat(candidate); err == nil && !d.IsDir() && d.Mode()&0111 != 0 {
 			return candidate, nil
