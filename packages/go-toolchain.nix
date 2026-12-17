@@ -61,6 +61,11 @@ pkgs.stdenv.mkDerivation {
     mkdir -p goroot-tree/bin
     : > goroot-tree/bin/gofmt
     chmod +x goroot-tree/bin/gofmt
+    # os.Executable() fallback for bare argv0 (telemetry sidecar):
+    # a real placeholder file at $GOROOT/bin/go lets guest exec
+    # resolve the virtual go command by basename in the proc registry.
+    : > goroot-tree/bin/go
+    chmod +x goroot-tree/bin/go
     tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -czf goroot.tar.gz -C goroot-tree .
     # Developer manifest (emmux.json): commands/mounts/limits. Layer
     # indices for mounts count tar asset layers only (0 = goroot, 1 = stdcache).

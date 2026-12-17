@@ -52,6 +52,15 @@ func executable() (string, error) {
 			return candidate, nil
 		}
 	}
+	// Prefer an explicit placeholder in $GOROOT/bin (the host proc
+	// registry resolves spawns by basename, and exec.LookPath
+	// needs a real file to accept an absolute path).
+	if goroot := Getenv("GOROOT"); goroot != "" {
+		candidate := path.Join(goroot, "bin", p)
+		if d, err := Stat(candidate); err == nil && !d.IsDir() && d.Mode()&0111 != 0 {
+			return candidate, nil
+		}
+	}
 	// Bare names are also resolvable by the host proc registry
 	// (emmux:proc) at exec time — many sandbox commands (go,
 	// coreutils, ...) exist only there, not as files. Exec will
