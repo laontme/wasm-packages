@@ -52,5 +52,10 @@ func executable() (string, error) {
 			return candidate, nil
 		}
 	}
-	return "", errors.New("executable: " + p + " not found in PATH")
+	// Bare names are also resolvable by the host proc registry
+	// (emmux:proc) at exec time — many sandbox commands (go,
+	// coreutils, ...) exist only there, not as files. Exec will
+	// LookPath-resolve it; returning the bare name is the honest
+	// answer for virtual commands.
+	return p, nil
 }
