@@ -4,7 +4,6 @@ package exec
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,14 +23,13 @@ func findExecutable(file string) error {
 	if err != nil {
 		return err
 	}
-	m := d.Mode()
-	if m.IsDir() {
+	if d.IsDir() {
 		return syscall.EISDIR
 	}
-	if m&0111 != 0 {
-		return nil
-	}
-	return fs.ErrPermission
+	// Existence is enough: sandbox guest files routinely lack exec
+	// mode bits (mounts synthesize modes), and the host proc
+	// registry validates the actual spawn by basename.
+	return nil
 }
 
 func lookPath(file string) (string, error) {

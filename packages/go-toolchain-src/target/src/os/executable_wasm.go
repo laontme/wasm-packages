@@ -61,8 +61,11 @@ func executable() (string, error) {
 		if goroot == "" {
 			continue
 		}
+		// Existence only: guest Stat mode bits do not carry exec
+		// permissions for mount files, and the host proc registry
+		// resolves the spawn by basename regardless.
 		candidate := path.Join(goroot, "bin", p)
-		if d, err := Stat(candidate); err == nil && !d.IsDir() && d.Mode()&0111 != 0 {
+		if d, err := Stat(candidate); err == nil && !d.IsDir() {
 			return candidate, nil
 		}
 	}
